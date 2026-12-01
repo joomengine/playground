@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "integrationVersion": "40.1.1",
+  "integrationVersion": "41.0.0",
   "upstream": [
     {
       "name": "CodinGame Monaco VS Code integration",
-      "version": "40.1.1",
+      "version": "41.0.0",
       "repository": "https://github.com/CodinGame/monaco-vscode-api",
-      "revision": "8bfcb1f0656fc3dae1ade9559a9de72e50498069",
+      "revision": "a5c82ad1b98d8cf86dc61ec8c266d86b72afd473",
       "licence": "MIT",
       "noticeFiles": [
         "LICENSE.codingame.txt"
@@ -15,9 +15,9 @@
     },
     {
       "name": "Microsoft Visual Studio Code",
-      "version": "1.145.2",
+      "version": "1.148.0",
       "repository": "https://github.com/microsoft/vscode",
-      "revision": "c4453f8ea430795f941c1b2ff6c9321135a74a02",
+      "revision": "661626d0e72f97806550790a98fb87116c9db825",
       "licence": "MIT with preserved third-party component notices",
       "noticeFiles": [
         "LICENSE.vscode.txt",
@@ -26,9 +26,9 @@
     },
     {
       "name": "Microsoft Monaco Editor",
-      "version": "0.57.0",
+      "version": "0.58.0",
       "repository": "https://github.com/microsoft/monaco-editor",
-      "revision": "d61824269f1377111d34306e4a47172327777083",
+      "revision": "a310cd1f26fa78568172faa19d252c0c11b90256",
       "licence": "MIT with preserved third-party component notices",
       "noticeFiles": [
         "LICENSE.monaco.txt",
@@ -64,9 +64,9 @@
     },
     {
       "name": "@vscode/codicons",
-      "version": "0.0.46-50",
-      "resolved": "https://registry.npmjs.org/@vscode/codicons/-/codicons-0.0.46-50.tgz",
-      "integrity": "sha512-Mj2SOGlmbkI8RGycEMH4JZfGb/TepYOPrSeZ9OFazjJ4cJh2IKFYEUYpvnl4hJ5VE/XW4GyNDj3huDlnqhSSCA==",
+      "version": "0.0.46-53",
+      "resolved": "https://registry.npmjs.org/@vscode/codicons/-/codicons-0.0.46-53.tgz",
+      "integrity": "sha512-EpPY8eLYskXO1rSo25nTGa4/7274JM5EMEmqtR8OF4qVbr/CXlPWGjQ0xxNNfjzvc+OW7K//zFmZqsMzi4ru5g==",
       "licence": "CC-BY-4.0",
       "noticeFiles": [
         "LICENSE.codicons.txt",
@@ -106,7 +106,7 @@
   "localAdaptations": [
     {
       "component": "@codingame/monaco-vscode-api",
-      "version": "40.1.1",
+      "version": "41.0.0",
       "sourceFile": "@codingame/monaco-vscode-api/vscode/src/vs/workbench/services/textfile/common/encoding.js",
       "sourceSha256": "70f5165292a49dfb89323b40d22c3c6cce9dec3ebf4b649ea1e167abf4ac46e0",
       "buildScript": "scripts/code-assets.mjs",

@@ -6,12 +6,12 @@ These files restore upstream notices missing from the published CodinGame npm pa
 
 | Component | Exact version or source | Licence / recognition |
 | --- | --- | --- |
-| CodinGame Monaco VS Code integration, services and default extensions | 40.1.1; source `8bfcb1f0656fc3dae1ade9559a9de72e50498069` | MIT; copyright CodinGame |
-| Microsoft Visual Studio Code | 1.145.2; source `c4453f8ea430795f941c1b2ff6c9321135a74a02` | MIT plus the preserved complete third-party notices |
-| Microsoft Monaco Editor | 0.57.0; source `d61824269f1377111d34306e4a47172327777083` | MIT plus the preserved complete third-party notices |
+| CodinGame Monaco VS Code integration, services and default extensions | 41.0.0; source `a5c82ad1b98d8cf86dc61ec8c266d86b72afd473` | MIT; copyright CodinGame |
+| Microsoft Visual Studio Code | 1.148.0; source `661626d0e72f97806550790a98fb87116c9db825` | MIT plus the preserved complete third-party notices |
+| Microsoft Monaco Editor | 0.58.0; source `a310cd1f26fa78568172faa19d252c0c11b90256` | MIT plus the preserved complete third-party notices |
 | vscode-textmate | 9.3.2, embedded by CodinGame | MIT; Microsoft and contributors |
 | vscode-oniguruma | 1.7.0, embedded by CodinGame | MIT; Microsoft; its `NOTICES` also preserves Oniguruma's BSD terms and copyright |
-| Codicons | 0.0.46-50, embedded by CodinGame | CC-BY-4.0 artwork and MIT code; Microsoft and contributors |
+| Codicons | 0.0.46-53, embedded by CodinGame | CC-BY-4.0 artwork and MIT code; Microsoft and contributors |
 | jschardet | 3.1.4 | LGPL-2.1-or-later; António Afonso and contributors; Mozilla/Netscape detector origins |
 
 The upstream CodinGame `package.json` identifies VS Code and Monaco; its `package-lock.json` identifies the embedded npm packages. The copied Oniguruma WebAssembly module and Codicons font were compared byte-for-byte with the integrity-verified npm archives. The original font and engine are unmodified. TextMate code is transformed by CodinGame's build; its version follows that same pinned upstream lockfile.

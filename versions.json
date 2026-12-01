@@ -41,31 +41,31 @@
   },
   "joomla": [
     {
-      "version": "5.4.11",
-      "label": "Joomla 5.4.11",
+      "version": "5.4.12",
+      "label": "Joomla 5.4.12",
       "php": [
         "8.3",
         "8.4",
         "8.5"
       ],
-      "url": "https://github.com/joomla/joomla-cms/releases/download/5.4.11/Joomla_5.4.11-Stable-Full_Package.zip",
-      "sha256": "e513205ed33e853673080830ce95b765243061b9b5d4b1c36b25c30a06c752ae"
+      "url": "https://github.com/joomla/joomla-cms/releases/download/5.4.12/Joomla_5.4.12-Stable-Full_Package.zip",
+      "sha256": "d810c9f98449517d0cd6ffc377fe844a63951fdeea3204686e3430cec3968432"
     },
     {
-      "version": "6.2.1",
-      "label": "Joomla 6.2.1",
+      "version": "6.2.2",
+      "label": "Joomla 6.2.2",
       "php": [
         "8.3",
         "8.4",
         "8.5"
       ],
-      "url": "https://github.com/joomla/joomla-cms/releases/download/6.2.1/Joomla_6.2.1-Stable-Full_Package.zip",
-      "sha256": "1587c4ec74131ac4cbcf44bce20af22f364486c4169d5c569fb53cf8029c169c"
+      "url": "https://github.com/joomla/joomla-cms/releases/download/6.2.2/Joomla_6.2.2-Stable-Full_Package.zip",
+      "sha256": "1866010a481cd5c089ab14c839849dcc345427343f0b372ad402a92a23ef6263"
     }
   ],
   "defaults": {
     "phpVersion": "8.4",
-    "joomlaVersion": "6.2.1"
+    "joomlaVersion": "6.2.2"
   },
   "runtime": {
     "repository": "joomengine/php-wasm-int64",
@@ -111,6 +111,28 @@
       ],
       "url": "https://github.com/joomla/joomla-cms/releases/download/6.2.0/Joomla_6.2.0-Stable-Full_Package.zip",
       "sha256": "eaafc68b5990d7b9dd9156656d4c3c3547743d1d7a85682a92e2f9121b58f018"
+    },
+    {
+      "version": "5.4.11",
+      "label": "Joomla 5.4.11",
+      "php": [
+        "8.3",
+        "8.4",
+        "8.5"
+      ],
+      "url": "https://github.com/joomla/joomla-cms/releases/download/5.4.11/Joomla_5.4.11-Stable-Full_Package.zip",
+      "sha256": "e513205ed33e853673080830ce95b765243061b9b5d4b1c36b25c30a06c752ae"
+    },
+    {
+      "version": "6.2.1",
+      "label": "Joomla 6.2.1",
+      "php": [
+        "8.3",
+        "8.4",
+        "8.5"
+      ],
+      "url": "https://github.com/joomla/joomla-cms/releases/download/6.2.1/Joomla_6.2.1-Stable-Full_Package.zip",
+      "sha256": "1587c4ec74131ac4cbcf44bce20af22f364486c4169d5c569fb53cf8029c169c"
     }
   ]
 }
