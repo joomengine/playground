@@ -60,7 +60,7 @@
     "@codingame/monaco-vscode-working-copy-service-override": "41.0.0",
     "@codingame/monaco-vscode-xml-default-extension": "41.0.0",
     "@codingame/monaco-vscode-yaml-default-extension": "41.0.0",
-    "fflate": "0.8.3",
+    "fflate": "0.8.4",
     "monaco-editor": "npm:@codingame/monaco-vscode-editor-api@41.0.0",
     "php-parser": "3.7.0",
     "postal-mime": "4.2.1",
@@ -70,6 +70,6 @@
   },
   "devDependencies": {
     "esbuild": "0.28.2",
-    "playwright": "1.65.0"
+    "playwright": "1.65.2"
   }
 }
