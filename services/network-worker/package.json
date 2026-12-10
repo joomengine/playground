@@ -12,7 +12,7 @@
     "deploy:production": "wrangler deploy --env production"
   },
   "devDependencies": {
-    "miniflare": "4.20260730.0",
-    "wrangler": "4.170.0"
+    "miniflare": "5.20261208.0",
+    "wrangler": "4.173.0"
   }
 }

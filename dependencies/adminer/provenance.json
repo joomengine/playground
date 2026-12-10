@@ -1,12 +1,12 @@
 {
   "name": "Adminer",
-  "version": "6.3.1",
+  "version": "6.3.2",
   "source": "https://github.com/vrana/adminer",
-  "release": "https://github.com/vrana/adminer/releases/tag/v6.3.1",
+  "release": "https://github.com/vrana/adminer/releases/tag/v6.3.2",
   "license": "Apache-2.0",
   "upstreamLicenseChoice": "Apache-2.0 OR GPL-2.0-only",
-  "asset": "adminer-6.3.1-mysql.php",
-  "url": "https://github.com/vrana/adminer/releases/download/v6.3.1/adminer-6.3.1-mysql.php",
-  "bytes": 443560,
-  "sha256": "97fdb49c3e941636fe4b0559b2b042de3ac105dff0daafec3c255cd6bd81d4b6"
+  "asset": "adminer-6.3.2-mysql.php",
+  "url": "https://github.com/vrana/adminer/releases/download/v6.3.2/adminer-6.3.2-mysql.php",
+  "bytes": 444999,
+  "sha256": "2d9bd340d7a347d9de54a81646c0d192467a48f7ef04402382465f391097a2a3"
 }
