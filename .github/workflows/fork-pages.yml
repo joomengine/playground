@@ -30,6 +30,8 @@ jobs:
     outputs:
       changed: ${{ steps.select.outputs.build }}
       engine_sha: ${{ steps.select.outputs.sha }}
+      # A deploy-only retry must reuse the pair from the successful compose attempt.
+      artifact_attempt: ${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -88,13 +90,14 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: steps.select.outputs.build == 'true' && github.event_name != 'pull_request'
         with:
-          name: fork-publication-evidence
+          name: fork-publication-evidence-${{ github.run_attempt }}
           path: engine/smoke-files/
           if-no-files-found: error
           retention-days: 1
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         if: steps.select.outputs.build == 'true' && github.event_name != 'pull_request'
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: engine/dist
 
   deploy:
@@ -116,10 +119,12 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: fork-publication-evidence
+          name: fork-publication-evidence-${{ needs.compose.outputs.artifact_attempt }}
           path: dist
       - id: publication
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+        with:
+          artifact_name: github-pages-${{ needs.compose.outputs.artifact_attempt }}
       - name: Verify the fork's published site
         timeout-minutes: 4
         env:
