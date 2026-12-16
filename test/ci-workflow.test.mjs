@@ -127,3 +127,14 @@ test('forks retain full source CI until they explicitly choose manual or automat
   assert.ok(job(downstream, 'compose').includes("(vars.PLAYGROUND_FORK_PAGES == 'true' || (vars.PLAYGROUND_FORK_PAGES == 'manual' && github.event_name == 'workflow_dispatch'))"));
   assert.ok(job(downstream, 'deploy').includes("github.event_name != 'pull_request'"));
 });
+
+test('fork publication isolates rebuilt artifacts and reuses the compose attempt on deploy-only retries', () => {
+  const downstream = readFileSync(new URL('../.github/workflows/fork-pages.yml', import.meta.url), 'utf8');
+  const compose = job(downstream, 'compose');
+  const deploy = job(downstream, 'deploy');
+  assert.ok(compose.includes('artifact_attempt: ${{ github.run_attempt }}'));
+  for (const [prefix, input] of [['github-pages', 'artifact_name'], ['fork-publication-evidence', 'name']]) {
+    assert.ok(compose.includes('name: ' + prefix + '-${{ github.run_attempt }}'));
+    assert.ok(deploy.includes(input + ': ' + prefix + '-${{ needs.compose.outputs.artifact_attempt }}'));
+  }
+});
