@@ -63,7 +63,7 @@
     "fflate": "0.8.4",
     "monaco-editor": "npm:@codingame/monaco-vscode-editor-api@41.0.0",
     "php-parser": "3.7.0",
-    "postal-mime": "4.2.1",
+    "postal-mime": "4.2.2",
     "vscode": "npm:@codingame/monaco-vscode-extension-api@41.0.0",
     "vscode-html-languageservice": "5.6.2",
     "vscode-languageserver-textdocument": "1.0.16"
