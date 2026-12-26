@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { normalizeNetworkConfig } from '../src/network-config.mjs';
-import { verifyPublishedPlayground } from '../scripts/pages-smoke.mjs';
+import { publicationFiles, verifyPublishedPlayground } from '../scripts/pages-smoke.mjs';
 
 const commit = 'a'.repeat(40);
 const buildId = 'b'.repeat(64);
@@ -15,12 +15,14 @@ async function fixture(t, { endpoint = null } = {}) {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'pages-smoke-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const config = normalizeNetworkConfig({ endpoint });
-  const manifest = { schemaVersion: 1, sourceCommit: commit, deployment: { environment: 'production', canonicalUrl: canonicalURL }, network: config };
+  const live = { enabled: true, endpoint: 'https://live.example.com', iceServers: null };
+  const manifest = { schemaVersion: 1, sourceCommit: commit, deployment: { environment: 'production', canonicalUrl: canonicalURL }, network: config, live };
   const files = new Map([
     ['assets/manifest.json', JSON.stringify(manifest)], ['config/network.json', JSON.stringify(config)],
     ['build.json', `${JSON.stringify({ schemaVersion: 1, id: buildId })}\n`],
     ['index.html', `<html><meta name="joomengine-build" content="${buildId}"><script src="./src/app.mjs"></script></html>`],
     ['src/app.mjs', 'export const application = true;\n'],
+    ['config/live.json', JSON.stringify(live)], ['live.html', '<html>Live viewer</html>'],
   ]);
   for (const [file, body] of files) {
     await mkdir(path.dirname(path.join(directory, file)), { recursive: true });
@@ -52,7 +54,8 @@ test('post-publication smoke checks the canonical deployment with direct-only ne
   assert.equal(result.buildId, buildId);
   assert.equal(result.networkEndpoint, null);
   assert.equal(result.attempts, 1);
-  assert.equal(f.calls.length, 5);
+  assert.equal(f.calls.length, publicationFiles.length);
+  for (const file of ['live.html', 'config/live.json']) assert.ok(f.calls.some(call => call.url === canonicalURL + file));
   assert.ok(f.calls.every(call => call.url.startsWith(canonicalURL)));
 });
 
@@ -60,7 +63,7 @@ test('a configured fallback endpoint does not add a live proxy prerequisite to p
   const f = await fixture(t, { endpoint: relay });
   const result = await verifyPublishedPlayground(f.options);
   assert.equal(result.networkEndpoint, relay);
-  assert.equal(f.calls.length, 5);
+  assert.equal(f.calls.length, publicationFiles.length);
 });
 
 test('stale CDN manifest is retried and the entire current publication is then verified', async t => {
@@ -71,13 +74,13 @@ test('stale CDN manifest is retried and the entire current publication is then v
     fetcher: (url, init) => ++requests === 1
       ? Response.json({ ...f.manifest, sourceCommit: 'c'.repeat(40) }) : f.fetcher(url, init) });
   assert.equal(result.attempts, 2);
-  assert.equal(requests, 6);
+  assert.equal(requests, publicationFiles.length + 1);
   assert.equal(retries.length, 1);
   assert.match(retries[0].message, /Published manifest differs/);
 });
 
 test('persistent stale manifest, configuration, shell and app content fail the publication smoke', async t => {
-  for (const file of ['assets/manifest.json', 'config/network.json', 'build.json', 'index.html', 'src/app.mjs']) {
+  for (const file of publicationFiles) {
     const f = await fixture(t);
     if (file === 'assets/manifest.json') f.files.set(file, JSON.stringify({ ...f.manifest, sourceCommit: 'c'.repeat(40) }));
     else if (file === 'config/network.json') f.files.set(file, JSON.stringify({ ...f.config, endpoint: 'https://other.example.com' }));

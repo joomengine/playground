@@ -1,0 +1,20 @@
+{
+  "name": "joomengine-live",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-07-30",
+  "workers_dev": true,
+  "preview_urls": false,
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "LiveRoom" },
+      { "name": "TURN_BUDGET", "class_name": "TurnBudget" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["LiveRoom", "TurnBudget"] }
+  ],
+  "ratelimits": [
+    { "name": "UPGRADES", "namespace_id": "871401", "simple": { "limit": 24, "period": 60 } }
+  ],
+  "observability": { "enabled": false }
+}

@@ -5,7 +5,26 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { inventory, sha256 } from '../scripts/assets.mjs';
-import { fetchEngine, publishedEngine } from '../scripts/fork-engine.mjs';
+import { currentForkDeployment, fetchEngine, publishedEngine } from '../scripts/fork-engine.mjs';
+
+test('scheduled fork selection sees public Live variable changes and removal without a new source commit', () => {
+  const live = { enabled: true, endpoint: 'https://live.example.org', iceServers: null };
+  const engine = { buildId: 'd'.repeat(64), live };
+  const canonicalUrl = 'https://demo.example.org/';
+  const sourceCommit = 'f'.repeat(40);
+  const published = { sourceCommit, upstreamEngine: { buildId: engine.buildId }, deployment: { canonicalUrl }, live };
+  const current = (deployed, vars, profile) => currentForkDeployment(deployed,
+    { engine, profile, canonicalUrl, environment: { GITHUB_SHA: sourceCommit, ...vars } });
+  assert.equal(current(published), true);
+  assert.equal(current(published, { PLAYGROUND_LIVE_ENABLED: 'false' }), false);
+  assert.equal(current(published, { PLAYGROUND_LIVE_ICE_SERVERS: '[]' }), false);
+  const override = { PLAYGROUND_LIVE_ENDPOINT: 'https://dedicated.example.org' };
+  const dedicated = { ...published, live: { ...live, endpoint: override.PLAYGROUND_LIVE_ENDPOINT } };
+  assert.equal(current(published, override), false);
+  assert.equal(current(dedicated, override), true);
+  assert.equal(current(dedicated), false);
+  assert.equal(current(dedicated, {}, { live: { endpoint: override.PLAYGROUND_LIVE_ENDPOINT } }), true);
+});
 
 async function engineFixture(t, { stale = false, link = false } = {}) {
   const work = await mkdtemp(path.join(tmpdir(), 'fork-engine-test-'));

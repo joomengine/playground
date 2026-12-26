@@ -47,6 +47,9 @@ jobs:
       - name: Select the official published engine and check the fork's current deployment
         id: select
         env:
+          PLAYGROUND_LIVE_ENABLED: ${{ vars.PLAYGROUND_LIVE_ENABLED }}
+          PLAYGROUND_LIVE_ENDPOINT: ${{ vars.PLAYGROUND_LIVE_ENDPOINT }}
+          PLAYGROUND_LIVE_ICE_SERVERS: ${{ vars.PLAYGROUND_LIVE_ICE_SERVERS }}
           PLAYGROUND_SITE_DIR: ${{ github.workspace }}/fork/site
           PAGES_URL: ${{ steps.pages.outputs.url }}
         run: node fork/scripts/fork-engine.mjs select
@@ -71,6 +74,9 @@ jobs:
           ENGINE_BUILD_ID: ${{ steps.select.outputs.id }}
           ENGINE_SHA: ${{ steps.select.outputs.sha }}
           ENGINE_RUN_ID: ${{ steps.select.outputs.run_id }}
+          PLAYGROUND_LIVE_ENABLED: ${{ vars.PLAYGROUND_LIVE_ENABLED }}
+          PLAYGROUND_LIVE_ENDPOINT: ${{ vars.PLAYGROUND_LIVE_ENDPOINT }}
+          PLAYGROUND_LIVE_ICE_SERVERS: ${{ vars.PLAYGROUND_LIVE_ICE_SERVERS }}
           PLAYGROUND_SITE_DIR: ${{ github.workspace }}/fork/site
           PAGES_URL: ${{ steps.select.outputs.url }}
         run: |

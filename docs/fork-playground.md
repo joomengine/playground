@@ -37,7 +37,7 @@ footer belong to Field Notes. [Example profile and recipe](../examples/fork-site
 
 | File in your fork | Purpose |
 | --- | --- |
-| `site/playground.json` | Optional site name, branding, features, PHP version, startup and reset defaults, and public URL. |
+| `site/playground.json` | Optional site name, branding, features, PHP version, startup and reset defaults, public URL and [Live settings](#configure-live-presentations). |
 | `site/deploys/catalog.json` | Optional complete list of visible deployments, their order and defaults. Without it, the official catalog supplies the list. |
 | `site/deploys/<id>.json` | Complete recipe for a listed ID. This takes precedence over the upstream recipe with that ID. |
 | `site/assets/` | Brand images, favicon and assets referenced by the theme. |
@@ -106,6 +106,7 @@ uses the catalog default and fixes PHP at 8.4.
 | `upload` | Upload-site control for importing a portable site. |
 | `download` | Site download dialog and backup download actions. |
 | `share` | Share dialog and its launcher. |
+| `live` | Present Live control and access to live presentations through this fork's viewer. |
 | `navigation` | Site/Administrator navigation controls around the Joomla frame. |
 | `credentials` | Administrator credentials dialog. Configure Joomla accounts and ACL in Joomla itself. |
 | `lifecycle` | Reset, restart, close and repair controls. |
@@ -148,6 +149,72 @@ two keys into its `defaults` object. Both default to `false`.
 - `toolbarReset` moves the existing **Reset site** button beside **Admin** when `header`, `navigation` and `lifecycle` are enabled. Visitors can cancel or confirm to replace their local files and database with a fresh copy.
 
 These settings require no custom JavaScript or workflow changes.
+
+### Configure Live presentations
+
+By default a fork inherits the published engine's [Live presentation](live-presentations.md)
+service. The presenter and the viewer both read `config/live.json` from the
+fork's own Pages directory. The build records the same public settings in
+`assets/manifest.json` under `live`. The existing `share` setting controls
+deployment links independently.
+
+To disable Live, merge this switch into `site/playground.json`. It also
+disables joining from this fork's `live.html`, even if an Actions variable
+enables the feature. Leave the switch out to follow the engine default.
+
+```json
+{
+  "schemaVersion": 1,
+  "features": { "live": false }
+}
+```
+
+To use your own signaling service, deploy the [Live Worker](../services/live-worker/)
+and set the origin of that deployment. The following example uses a custom
+domain. Allow the fork's Pages origin in the Worker's `ALLOWED_ORIGINS` when
+restricting access. For a project at `https://example.github.io/demo/`, the
+origin is `https://example.github.io`.
+
+```json
+{
+  "schemaVersion": 1,
+  "live": {
+    "endpoint": "https://live.example.org",
+    "iceServers": null
+  }
+}
+```
+
+Use an HTTPS origin without a path, query, fragment or credentials. Local
+development also accepts HTTP on `localhost`, `127.0.0.1` and `[::1]`.
+The browser opens its signaling WebSocket on that origin.
+
+| `live.iceServers` | Connection behavior |
+| --- | --- |
+| Omitted | Inherit the engine's selection. |
+| `null` | Ask the signaling Worker for its ICE servers, including temporary TURN credentials when configured. |
+| `[{"urls":"stun:stun.cloudflare.com:3478"}]` | Replace the Worker's list with public STUN only. Some networks require a TURN relay and cannot connect this way. Each entry may instead contain an array of STUN URLs under `urls`. |
+| `[]` | Use only candidates available without STUN or TURN. Suitable for local testing. |
+
+Keep TURN credentials and service keys in the Worker's secrets. The site
+profile and build variables accept only public `stun:` URLs and reject
+credential fields. A missing or invalid public configuration disables Live.
+
+The build also accepts three optional **public** Actions variables. A nonempty
+value overrides the corresponding profile and engine setting. The
+`features.live` opt-out always wins.
+
+| Variable | Value |
+| --- | --- |
+| `PLAYGROUND_LIVE_ENABLED` | `true` or `false`. Enabling requires a configured endpoint. |
+| `PLAYGROUND_LIVE_ENDPOINT` | Signaling service origin. Setting an origin enables Live unless explicitly disabled. |
+| `PLAYGROUND_LIVE_ICE_SERVERS` | JSON array as shown above, or the literal `null` to use the Worker. |
+
+Set these variables before running a source build or publishing a fork.
+Scheduled fork checks detect changes to the resolved settings even when
+both commits are unchanged. For older forks, sync the publishing workflow
+to pick up variable support. A profile under `site/` only needs the updated
+published engine.
 
 ### Offer extension downloads
 
@@ -212,8 +279,8 @@ prepared deployment reuses its verified upstream snapshot. For a new or
 changed recipe with `prebuild: true`, the fork prepares and verifies its
 own snapshot. Visitors load the finished distribution from the fork's site.
 
-Automatic runs skip publication when both the upstream build ID and fork
-commit match the last deployment. A manual run rebuilds on demand. A failed
+Automatic runs skip publication when the upstream build ID, fork commit,
+public URL and resolved Live settings match the last deployment. A manual run rebuilds on demand. A failed
 check during assembly leaves the previous site serving. The workflow only
 publishes build outputs to Pages and leaves the fork's source history alone.
 
@@ -389,7 +456,7 @@ The [catalog schema](../deploys/catalog.schema.json) and [recipe schema](../depl
 
 ## Exact site-profile and branding conventions
 
-The supported top-level keys in `site/playground.json` are `schemaVersion`, `publicUrl`, `brand`, `features` and `defaults`. Use schema version 1. Unknown profile keys and unknown feature names fail the build. Each optional feature takes a JSON boolean. Under `defaults`, `immediate` and `toolbarReset` take JSON booleans and `phpVersion` takes a **string** such as `"8.4"`. Choose a minor shipped by the engine and compatible with the default deployment. Joomla-major defaults belong in the deployment catalog.
+The supported top-level keys in `site/playground.json` are `schemaVersion`, `publicUrl`, `brand`, `features`, `defaults` and [`live`](#configure-live-presentations). Use schema version 1. Unknown profile keys and unknown feature names fail the build. Each optional feature takes a JSON boolean. Under `defaults`, `immediate` and `toolbarReset` take JSON booleans and `phpVersion` takes a **string** such as `"8.4"`. Choose a minor shipped by the engine and compatible with the default deployment. Joomla-major defaults belong in the deployment catalog.
 
 - **Identity.** Setting `brand.name` without a logo produces a text wordmark. The title falls back to the name; set `brand.title` for a different browser-tab title. Set `productLabel` for the short label beside the wordmark and `description` for the HTML description.
 - **Images.** A single logo string works for both themes. In the object form, a single supplied light or dark asset also covers both themes. Image paths start with `assets/`, relative to `site/`; match filename case exactly. Supported extensions are `.svg`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.avif` and `.ico`. The favicon accepts the same local path convention.
@@ -425,7 +492,7 @@ From the repository root, the following checks exercise the configuration reader
 
 ```sh
 npm ci --ignore-scripts
-node --test test/site-build.test.mjs test/site-brand.test.mjs test/deploy-build.test.mjs test/fork-engine.test.mjs
+node --test test/site-build.test.mjs test/site-brand.test.mjs test/deploy-build.test.mjs test/fork-engine.test.mjs test/live-config.test.mjs
 ```
 
 To verify **your own site**, run the fork workflow with your tracked files. Inspect the selected preset, PHP version and landing route in a fresh browser session. Switch between light and dark themes, change the interface language, and open About. For a fixed-deployment site, open a link requesting a different preset and confirm that the site still offers its configured default. Verify an existing saved site separately from a fresh launch.

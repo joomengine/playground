@@ -136,6 +136,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           MARIADB_DRIVER_DIR: .cache/native
+          PLAYGROUND_LIVE_ENABLED: ${{ vars.PLAYGROUND_LIVE_ENABLED }}
+          PLAYGROUND_LIVE_ENDPOINT: ${{ vars.PLAYGROUND_LIVE_ENDPOINT }}
+          PLAYGROUND_LIVE_ICE_SERVERS: ${{ vars.PLAYGROUND_LIVE_ICE_SERVERS }}
         run: node scripts/build-public-artifact.mjs build
       - name: Cache verified download archives
         if: steps.archives.outputs.cache-hit != 'true'
@@ -203,6 +206,12 @@ jobs:
         env:
           PLAYGROUND_BROWSER: ${{ matrix.browser }}
         run: node scripts/verify-ci-browser.mjs
+      - name: Install locked local Worker runtime for presentation checks
+        run: npm ci --ignore-scripts --prefix services/network-worker
+      - name: Validate live presentation controls and media
+        env:
+          PLAYGROUND_BROWSERS: ${{ matrix.browser }}
+        run: node --test test/live.browser.mjs
       - name: Validate Code, Mail, isolated AI, layout and language interactions
         env:
           PLAYGROUND_BROWSERS: ${{ matrix.browser }}
@@ -338,6 +347,11 @@ jobs:
         working-directory: services/network-worker
       - run: npm run check
         working-directory: services/network-worker
+
+      - name: Verify Live Worker in workerd
+        run: node --test services/live-worker/*.test.mjs
+      - name: Check the Live deployment without Cloudflare credentials
+        run: bash services/live-worker/deploy.sh --dry-run
 
   php-network:
     name: PHP networking (${{ matrix.browser }})

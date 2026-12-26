@@ -5,6 +5,8 @@ import { writeBuildIdentity } from './build-identity.mjs';
 import { stageDeployCatalog } from './deploys.mjs';
 import { extensionDownloads } from './extension-downloads.mjs';
 import { stageSiteBrand } from './site-brand.mjs';
+import { resolveLiveConfiguration } from './live-config.mjs';
+import { normalizeLiveSettings } from '../src/live-config.mjs';
 import { normalizeSiteDefaults, normalizeSiteFeatures, siteFeatureStyles } from '../src/site-features.mjs';
 import { parseCatalog } from '../src/config.mjs';
 import { deploymentPhpVersions } from '../src/deployment-compatibility.mjs';
@@ -41,12 +43,13 @@ export async function readSiteProfile(siteDirectory) {
   if (!await optionalStat(filename)) return {};
   const profile = JSON.parse(await readFile(filename, 'utf8'));
   if (!profile || typeof profile !== 'object' || Array.isArray(profile) ||
-      Object.keys(profile).some(key => !['schemaVersion', 'publicUrl', 'brand', 'features', 'defaults'].includes(key))) {
+      Object.keys(profile).some(key => !['schemaVersion', 'publicUrl', 'brand', 'features', 'defaults', 'live'].includes(key))) {
     throw new Error('Unsupported site/playground.json field or format.');
   }
   if (profile.schemaVersion !== undefined && profile.schemaVersion !== 1) throw new Error('Unsupported Playground site schema version.');
   if ('publicUrl' in profile) profile.publicUrl = sitePublicUrl(profile.publicUrl);
   if ('features' in profile) profile.features = normalizeSiteFeatures(profile.features);
+  if ('live' in profile) profile.live = normalizeLiveSettings(profile.live);
   if ('defaults' in profile) profile.defaults = normalizeSiteDefaults(profile.defaults);
   return profile;
 }
@@ -70,6 +73,9 @@ export async function sourceBuildUrl({ root, profile, environment = process.env 
 
 export async function stageSiteShell({ directory, siteDirectory, profile, manifest }) {
   const { canonicalUrl } = manifest.deployment;
+  if (manifest.live) {
+    await writeFile(path.join(directory, 'config/live.json'), `${JSON.stringify(manifest.live, null, 2)}\n`);
+  }
   const url = new URL(canonicalUrl);
   const cname = path.join(directory, 'CNAME');
   if (url.pathname === '/' && !url.hostname.endsWith('.github.io')) await writeFile(cname, `${url.hostname}\n`);
@@ -116,7 +122,7 @@ export async function writeSiteManifest(directory, manifest) {
 }
 
 /** Compose a downstream site in a verified copy of the published engine. */
-export async function applySiteBuild({ root, directory, siteDirectory, canonicalUrl, sourceCommit, upstream }) {
+export async function applySiteBuild({ root, directory, siteDirectory, canonicalUrl, sourceCommit, upstream, environment = process.env }) {
   const manifest = JSON.parse(await readFile(path.join(directory, 'assets/manifest.json'), 'utf8'));
   const marker = JSON.parse(await readFile(path.join(directory, 'build.json'), 'utf8'));
   if (!/^[a-f0-9]{40}$/.test(sourceCommit || '') || !/^[a-f0-9]{64}$/.test(upstream?.buildId || '')
@@ -124,6 +130,8 @@ export async function applySiteBuild({ root, directory, siteDirectory, canonical
     throw new Error('Downstream composition requires the matching official engine and a fork source commit.');
   }
   const profile = await readSiteProfile(siteDirectory);
+  // Inherit the released engine's public settings, including any upstream deployment overrides.
+  manifest.live = resolveLiveConfiguration(manifest.live, profile, environment);
   canonicalUrl = sitePublicUrl(profile.publicUrl ?? canonicalUrl);
   const seedPackages = manifest.deploys.packages;
   manifest.upstreamEngine = { ...upstream };
