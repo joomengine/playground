@@ -1537,6 +1537,17 @@ for (const name of browserNames) {
         assert.match(await page.frameLocator('#site-frame').locator('html').getAttribute('lang'), /^en-GB$/i);
         const marker = await previewContract(page, 'seed');
         assert.equal(marker.database, 'saved through real MariaDB');
+        page.testStep = 'live presentation controls respect the published profile on a running site';
+        const headerEnabled = await page.evaluate(() => {
+          const site = document.getElementById('playground-site');
+          return !site || JSON.parse(site.textContent).features?.header !== false;
+        });
+        if (manifest.live.enabled && headerEnabled) {
+          await page.locator('#live-button').click();
+          await page.locator('#live-dialog #live-start').waitFor({ state: 'visible' });
+          assert.equal(await page.locator('#live-controls').isVisible(), false);
+          await page.locator('#live-dialog [data-close-dialog]').click();
+        } else assert.equal(await page.locator('#live-button').isVisible(), false);
         page.testStep = 'share exposes the full public configuration';
         await page.locator('#share-button').click();
         await page.locator('#share-dialog').waitFor({ state: 'visible' });

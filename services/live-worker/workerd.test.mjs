@@ -17,6 +17,45 @@ async function connect(worker) {
 const send = (ws, data) => ws.send(JSON.stringify(data));
 const receive = async ws => JSON.parse((await once(ws, 'message'))[0].data);
 
+test('workerd requests Cloudflare TURN, honors operator STUN and never follows a credential redirect', { timeout: 30000 }, async t => {
+  const calls = [];
+  const relay = { urls: ['turns:turn.cloudflare.com:443?transport=tcp'], username: 'temporary', credential: 'short-lived' };
+  const worker = createLiveWorker({
+    bindings: { TURN_KEY_ID: 'key-id', TURN_KEY_API_TOKEN: 'worker-secret', STUN_URLS: 'stun:operator.example:3478' },
+    async outbound(request, response) {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      calls.push({ host: request.headers.host, path: request.url, method: request.method,
+        authorization: request.headers.authorization, body: Buffer.concat(chunks).toString() });
+      if (calls.length === 2) {
+        response.writeHead(307, { Location: 'https://redirect.example/should-never-run' });
+        return response.end();
+      }
+      response.writeHead(201, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({ iceServers: [{ urls: ['stun:stun.cloudflare.com:3478'] }, relay] }));
+    },
+  });
+  t.after(() => worker.dispose());
+  const host = await connect(worker);
+  send(host, { type: 'create', relay: true });
+  const ready = await receive(host);
+  const direct = { urls: ['stun:operator.example:3478'] };
+  assert.deepEqual(ready.iceServers, [direct, relay]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].host, 'rtc.live.cloudflare.com');
+  assert.equal(calls[0].path, '/v1/turn/keys/key-id/credentials/generate-ice-servers');
+  assert.equal(calls[0].method, 'POST');
+  assert.equal(calls[0].authorization, 'Bearer worker-secret');
+  const { ttl } = JSON.parse(calls[0].body);
+  assert.ok(ttl > 7200 && ttl <= 7260);
+  const viewer = await connect(worker);
+  send(viewer, { type: 'join', token: ready.token });
+  assert.deepEqual((await receive(viewer)).iceServers, [direct]);
+  assert.equal(calls.length, 2);
+  host.close();
+  viewer.close();
+});
+
 test('real workerd handles invites, scoped signaling, automatic ping and room teardown', { timeout: 30000 }, async t => {
   const worker = createLiveWorker({ bindings: {
     ALLOWED_ORIGINS: origin, TURN_URLS: 'turn:relay.example:3478', TURN_SHARED_SECRET: 'local-test-only', TURN_DAILY_LIMIT: '2',

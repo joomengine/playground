@@ -171,7 +171,7 @@ test('only admitted peers request short-lived TURN credentials, with daily cap a
   const [url, request] = fetch.mock.calls[0].arguments;
   assert.equal(url, 'https://rtc.live.cloudflare.com/v1/turn/keys/key-id/credentials/generate-ice-servers');
   assert.equal(request.headers.Authorization, 'Bearer test-secret');
-  assert.equal(request.redirect, 'error');
+  assert.equal(request.redirect, 'manual');
   const { ttl } = JSON.parse(request.body);
   assert.ok(ttl > 7200 && ttl <= 7260);
   fetch.mock.mockImplementation(async () => { throw new Error('offline'); });
@@ -188,5 +188,27 @@ test('coturn uses unique temporary credentials and never contacts Cloudflare TUR
   assert.equal(first.credential, createHmac('sha1', env.TURN_SHARED_SECRET).update(first.username).digest('base64'));
   assert.notEqual(first.username, second.username);
   assert.equal(first.urls.length, 2);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('operator STUN works alone, alongside coturn and after exhausting relay credentials', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch', () => assert.fail('unexpected network call'));
+  const env = { STUN_URLS: 'stun:discovery.example:3478, stun:[::1]:443' };
+  const stun = { urls: ['stun:discovery.example:3478', 'stun:[::1]:443'] };
+  const expires = Date.now() + 60000;
+  assert.deepEqual(await iceServers(env, true, expires), [stun]);
+  for (const invalid of ['stun:example.test:65536', 'turn:example.test', 'stun:user:pass@example.test', 'stun:bad/url']) {
+    assert.deepEqual(await iceServers({ STUN_URLS: invalid }, true, expires), []);
+  }
+  let allowed = true;
+  const combined = { ...env, TURN_SHARED_SECRET: 'test-only', TURN_URLS: 'turn:relay.example:3478',
+    TURN_BUDGET: { getByName: () => ({ fetch: () => ({ ok: allowed }) }) } };
+  assert.deepEqual(await iceServers(combined, false, expires), []);
+  const [discovery, relay] = await iceServers(combined, true, expires);
+  assert.deepEqual(discovery, stun);
+  assert.deepEqual(relay.urls, ['turn:relay.example:3478']);
+  assert.ok(relay.credential);
+  allowed = false;
+  assert.deepEqual(await iceServers(combined, true, expires), [stun]);
   assert.equal(fetch.mock.callCount(), 0);
 });

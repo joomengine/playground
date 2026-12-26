@@ -187,7 +187,9 @@ origin is `https://example.github.io`.
 
 Use an HTTPS origin without a path, query, fragment or credentials. Local
 development also accepts HTTP on `localhost`, `127.0.0.1` and `[::1]`.
-The browser opens its signaling WebSocket on that origin.
+The browser opens its signaling WebSocket on that origin. To combine your
+own STUN and TURN servers, leave `iceServers` at `null` and configure
+`STUN_URLS`, `TURN_URLS` and the `TURN_SHARED_SECRET` secret on your Worker.
 
 | `live.iceServers` | Connection behavior |
 | --- | --- |

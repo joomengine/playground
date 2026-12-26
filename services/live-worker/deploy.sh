@@ -16,6 +16,10 @@ fi
 domain=$(node --input-type=module - "$endpoint" <<'JS'
 import { normalizeLiveSettings } from './src/live-config.mjs';
 const endpoint = process.argv[2];
+if (process.env.STUN_URLS) {
+  const urls = process.env.STUN_URLS.split(',').map(url => url.trim());
+  normalizeLiveSettings({ iceServers: [{ urls }] });
+}
 if (endpoint) {
   const url = new URL(normalizeLiveSettings({ endpoint }).endpoint);
   if (url.protocol !== 'https:' || url.port) throw new Error('A custom domain requires an HTTPS origin on the default port.');
@@ -25,7 +29,7 @@ JS
 )
 jq --arg host "$domain" '
   if $host != "" then .workers_dev = false | .routes = [{ pattern: $host, custom_domain: true }] else . end
-  | .vars = ({ALLOWED_ORIGINS: env.ALLOWED_ORIGINS, TURN_URLS: env.TURN_URLS, TURN_DAILY_LIMIT: env.TURN_DAILY_LIMIT}
+  | .vars = ({ALLOWED_ORIGINS: env.ALLOWED_ORIGINS, STUN_URLS: env.STUN_URLS, TURN_URLS: env.TURN_URLS, TURN_DAILY_LIMIT: env.TURN_DAILY_LIMIT}
       | with_entries(select(.value != null and .value != "")))
 ' "$directory/wrangler.jsonc" > "$config"
 

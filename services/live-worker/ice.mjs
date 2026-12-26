@@ -1,6 +1,15 @@
 const STUN = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.cloudflare.com:443'] }];
 const DAY = 86_400_000;
 
+function stunServers(value) {
+  const urls = value.split(',').map(url => url.trim());
+  for (const url of urls) {
+    const match = /^stun:(\[[0-9a-f:]+\]|[a-z0-9.-]+)(?::([0-9]{1,5}))?$/i.exec(url);
+    if (!match || Number(match[2]) === 0 || !URL.canParse('https://' + url.slice(5))) return [];
+  }
+  return [{ urls }];
+}
+
 /** One private counter for this deployment. An edge rate limiter alone is per location. */
 export class TurnBudget {
   constructor(ctx, env) {
@@ -22,21 +31,23 @@ async function cloudflare(env, ttl) {
   const url = 'https://rtc.live.cloudflare.com/v1/turn/keys/' + encodeURIComponent(env.TURN_KEY_ID)
     + '/credentials/generate-ice-servers';
   const response = await fetch(url, {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
+    // Manual mode never forwards the bearer token and works on the pinned Workers compatibility date.
+    method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(5000),
     headers: { Authorization: 'Bearer ' + env.TURN_KEY_API_TOKEN, 'Content-Type': 'application/json' },
     body: JSON.stringify({ ttl }),
   });
-  if (!response.ok) return STUN;
+  if (!response.ok) return [];
   const data = await response.json();
   const servers = [];
   // Return only RTCIceServer fields. Avoid blocked ports in historical responses.
   for (const entry of data.iceServers) {
-    const urls = entry.urls.filter(url => /^(?:stun|turn|turns):/.test(url) && !/:53(?:\?|$)/.test(url));
+    const urls = entry.urls.filter(url => /^(?:stun|turn|turns):/.test(url) && !/:53(?:\?|$)/.test(url)
+      && !(env.STUN_URLS && url.startsWith('stun:')));
     if (!urls.length) continue;
     if (urls.every(url => url.startsWith('stun:'))) servers.push({ urls });
     else if (entry.username && entry.credential) servers.push({ urls, username: entry.username, credential: entry.credential });
   }
-  return servers.length ? servers : STUN;
+  return servers;
 }
 
 /** coturn's TURN REST API requires a timestamped username and Base64 HMAC-SHA1. */
@@ -54,16 +65,18 @@ async function coturn(env, ttl) {
 export async function iceServers(env, relay, expires) {
   if (!relay) return [];
   const custom = Boolean(env.TURN_URLS || env.TURN_SHARED_SECRET);
-  if (custom && !(env.TURN_URLS && env.TURN_SHARED_SECRET)) return [];
-  if (!custom && !(env.TURN_KEY_ID && env.TURN_KEY_API_TOKEN)) return STUN;
+  const direct = env.STUN_URLS ? stunServers(env.STUN_URLS) : custom ? [] : STUN;
+  if (custom && !(env.TURN_URLS && env.TURN_SHARED_SECRET)) return direct;
+  if (!custom && !(env.TURN_KEY_ID && env.TURN_KEY_API_TOKEN)) return direct;
   // Keep direct connections available if the provider or the quota service fails.
-  const direct = custom ? [] : STUN;
   try {
     const budget = await env.TURN_BUDGET.getByName('daily').fetch('https://budget.internal/');
     if (!budget.ok) return direct;
     const ttl = Math.ceil((expires - Date.now()) / 1000) + 60;
     if (ttl <= 60) return direct;
-    return await (custom ? coturn(env, ttl) : cloudflare(env, ttl));
+    const servers = await (custom ? coturn(env, ttl) : cloudflare(env, ttl));
+    if (!servers.length) return direct;
+    return env.STUN_URLS ? [...direct, ...servers] : servers;
   } catch {
     return direct;
   }

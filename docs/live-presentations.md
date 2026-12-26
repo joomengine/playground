@@ -1,9 +1,40 @@
 # Live presentations
 
-**Present Live** lets one person demonstrate the running Playground to invited viewers. The presenter selects a tab or window and can enable their microphone. Viewers open a link and watch without starting Joomla or granting screen or microphone access.
+**Present live** streams a tab or window from the running Playground. One person controls Joomla. Viewers see a video of the changes as they happen, with optional narration. The viewer page never starts PHP or MariaDB. It cannot click in the presenter's site, take control, or keep a copy of its database or files.
 
-The presenter keeps the only working site. Native WebRTC carries the picture and optional microphone audio directly where possible, with TURN as a fallback. A separate Cloudflare Worker coordinates the room. The existing HTTP download Worker remains independent.
+## Present a site
 
-Forks can disable presentations, use the shared service or supply their own signaling and connectivity settings. Only public settings belong in a Pages build. Long-lived TURN credentials stay on the service.
+1. Open Playground over HTTPS in a desktop browser. Hide private data, including passwords, notifications and API keys.
+2. Select **Present live** in the toolbar, read the sharing notice and select **Present live** in the dialog. Choose the Playground tab in the browser picker. If your browser only offers windows, use a separate window containing just Playground. The app rejects full monitors when the browser identifies them.
+3. Check the preview and use **Copy link**. Send the link privately. Anyone who has it can join, including someone it was forwarded to. If clipboard access is blocked, copy the text manually before the first viewer connects.
+4. Optionally enable **Microphone**. The browser asks for permission. No camera or system audio is requested. Closing the dialog keeps the presentation running. The **Live** panel shows the connected viewer count and gives you microphone and stop controls.
+5. Select **End presentation**, stop sharing in your browser or close the presenting page to end the room for everyone. Reloading the presenter page also ends the session. Start a new presentation for a fresh link.
 
-This feature does not send a site archive, grant remote input or replicate files and databases. Presenters can use the existing Download action independently.
+The existing **Share** action creates a deployment link. Use **Download** separately if you want to export the site and distribute it yourself. Live presentations have no recording, package upload or distribution service. A viewer can still record what appears on their own device.
+
+## Watch
+
+Open the original invitation, select **Enable sound** for narration and use the video controls for full screen. Select **Leave** to disconnect just your viewer. You never need to grant screen, camera or microphone access.
+
+The viewer removes the invitation from the address bar. To rejoin after a reload, open the original link again. If the room is full, try again when someone leaves. An ended room requires a new invitation.
+
+## Connections and limits
+
+- The shared Worker allows **six simultaneous viewers**, 24 viewer admissions including reconnects and a maximum room duration of **two hours**. Each viewer adds a separate outbound video stream. For a slow uplink, reduce the size of the captured window or invite fewer people.
+- Native WebRTC negotiates a direct encrypted connection when possible. Peers can learn each other's network addresses. The signaling Worker receives room and connection metadata. It does not receive the video. A configured TURN service can relay encrypted media when a direct path fails.
+- Without TURN credentials, or when the relay budget is exhausted, some networks cannot connect. The default shared configuration uses Cloudflare STUN. Optional Cloudflare TURN or self-managed coturn credentials come from the Worker only.
+- [Fork configuration](fork-playground.md#configure-live-presentations) covers disabling Live and overriding the public endpoint or STUN list. [Worker setup](../services/live-worker/README.md) covers credentials, quota, origins and deployment. Deploy and verify the Worker at the configured endpoint before enabling its public UI. The production default is `https://live.joomengine.org`. Staging starts disabled.
+
+## Verification
+
+Run the following from the repository root with the project's Node version and Playwright browsers installed.
+
+```sh
+npm ci --ignore-scripts
+npm ci --ignore-scripts --prefix services/network-worker
+node --test test/live-*.test.mjs services/live-worker/*.test.mjs
+node --test test/live.browser.mjs
+bash services/live-worker/deploy.sh --dry-run
+```
+
+The browser tests use synthetic capture devices, local STUN and a real local Worker. They require no cloud credentials. Before rollout, test the actual tab or window picker in Chromium and Firefox, including desktop portal permissions on Wayland. Open the invite on a different network, verify video and microphone audio, then end the room and check the old invite. Repeat on a restricted network and confirm a selected relay candidate in `about:webrtc` or `chrome://webrtc-internals` to verify TURN. A successful direct connection alone does not test the relay.

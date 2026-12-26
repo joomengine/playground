@@ -35,6 +35,7 @@ jobs:
           TURN_KEY_ID: ${{ secrets.TURN_KEY_ID }}
           TURN_KEY_API_TOKEN: ${{ secrets.TURN_KEY_API_TOKEN }}
           TURN_SHARED_SECRET: ${{ secrets.TURN_SHARED_SECRET }}
+          STUN_URLS: ${{ vars.STUN_URLS }}
           TURN_URLS: ${{ vars.TURN_URLS }}
           TURN_DAILY_LIMIT: ${{ vars.TURN_DAILY_LIMIT }}
           ALLOWED_ORIGINS: ${{ vars.ALLOWED_ORIGINS }}

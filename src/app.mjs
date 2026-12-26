@@ -316,7 +316,7 @@ async function updateLaunchReadiness() {
 }
 function openDialog(id) {
   const feature = { 'php-dialog': 'phpSettings', 'deploy-dialog': 'deployments', 'download-dialog': 'download',
-    'credentials-dialog': 'credentials', 'share-dialog': 'share' }[id];
+    'credentials-dialog': 'credentials', 'share-dialog': 'share', 'live-dialog': 'live' }[id];
   if (feature && siteFeatures[feature] === false) return;
   pauseAutomaticLaunch();
   const dialog = $(id);

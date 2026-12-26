@@ -28,20 +28,24 @@ no Worker deployment or Cloudflare secrets.
 | `ALLOWED_ORIGINS` | Variable | Comma-separated exact Playground origins, e.g. `https://playground.joomengine.org,https://kunena.leading.name`. The default `*` accepts HTTPS origins and HTTP loopback for local testing. |
 | `TURN_DAILY_LIMIT` | Variable | Deployment-wide maximum credential attempts per UTC day. Defaults to 200. Use 0 to suspend new credentials. |
 | `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | Secrets | Cloudflare Realtime TURN key ID and key secret. Keep the deployment API token separate. |
+| `STUN_URLS` | Variable | Comma-separated public STUN URLs. Overrides provider STUN while keeping any configured TURN service. |
 | `TURN_URLS` | Variable | Comma-separated coturn endpoints, e.g. `turn:relay.example.org:3478?transport=udp,turns:relay.example.org:443?transport=tcp`. |
 | `TURN_SHARED_SECRET` | Secret | The coturn server's `static-auth-secret` with `use-auth-secret` enabled. |
 
 Select one TURN provider. The self-managed settings take priority. You can
-manage the secrets directly in the Worker dashboard instead. Omitting GitHub
-secrets preserves existing Worker secrets. To disable an existing relay, set
+manage the secrets directly in the Worker dashboard instead. Deployments
+preserve existing Worker variables and secrets omitted from GitHub. Remove
+the previous provider's variables and secrets from both the dashboard and
+GitHub when switching providers. To disable an existing relay, set
 the limit to 0, remove its Worker secrets and remove any GitHub values that
 would restore them on deployment.
 
 ## Test and deploy locally
 
 Run these commands from the repository root. The unit tests require only Node.
-The integration test runs real workerd with local WebSockets and simulated
-coturn settings. It reuses the version of Miniflare locked by the network Worker.
+The integration tests run real workerd with local WebSockets, a simulated
+Cloudflare TURN API and local coturn signing. They use the version of
+Miniflare locked by the network Worker.
 
 ```sh
 node --test services/live-worker/worker.test.mjs
@@ -74,8 +78,8 @@ configuration, links, logs or source control.
 
 ## Connection policy and cost
 
-- With `iceServers: null` the client requests Worker defaults. Without keys
-  this supplies Cloudflare STUN only. STUN can discover public addresses but
+- With `iceServers: null` the client requests Worker defaults. Without any
+  overrides this supplies Cloudflare STUN only. STUN can discover public addresses but
   cannot relay media through restrictive firewalls.
 - An explicit public STUN list or empty array makes the presenter send
   `relay: false`. The Worker returns an empty list to both roles and skips
@@ -83,8 +87,9 @@ configuration, links, logs or source control.
 - A configured provider issues a different temporary credential to each
   admitted peer. Its expiry is the room deadline plus about one minute.
   Closing a room does not revoke previously issued credentials immediately.
-  On quota exhaustion or provider errors, Cloudflare mode falls back to STUN.
-  Self-managed mode falls back to an empty list and makes no Cloudflare TURN call.
+  On quota exhaustion or provider errors, both modes retain your custom STUN
+  list if set. Otherwise Cloudflare mode falls back to Cloudflare STUN, and
+  self-managed mode falls back to an empty list without calling Cloudflare TURN.
 - Each regional edge limits WebSocket upgrades to approximately 24 per IP per
   minute. A room admits six concurrent viewers and 24 successful or reserved
   viewer slots over its lifetime. A separate Durable Object atomically counts

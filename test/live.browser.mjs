@@ -118,10 +118,12 @@ for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split
         if (options.video !== false || !options.audio) throw new Error('Unexpected camera');
         window.context = new AudioContext();
         const output = window.context.createMediaStreamDestination();
-        const source = window.context.createConstantSource();
-        source.offset.value = 0;
-        source.connect(output);
+        const source = window.context.createOscillator();
+        const volume = window.context.createGain();
+        volume.gain.value = 0.05;
+        source.connect(volume).connect(output);
         source.start();
+        await window.context.resume();
         window.micTrack = output.stream.getAudioTracks()[0];
         return output.stream;
       } });
@@ -152,8 +154,23 @@ for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split
     await host.waitForFunction(() => document.getElementById('live-count').textContent === '2');
     await host.click('#live-mute');
     await host.waitForSelector('#live-mute[aria-pressed=true]');
+    // Measure the decoded remote audio, including a microphone enabled after the offer.
+    await watchers[0].evaluate(() => {
+      document.querySelector('#sound').addEventListener('click', () => {
+        const context = window.audioContext = new AudioContext();
+        const input = context.createMediaStreamSource(document.querySelector('video').srcObject);
+        const analyser = window.analyser = context.createAnalyser();
+        input.connect(analyser);
+        void context.resume();
+      }, { once: true });
+    });
     await watchers[0].click('#sound');
     assert.ok(await watchers[0].evaluate(() => !document.querySelector('video').muted));
+    await watchers[0].waitForFunction(() => {
+      const samples = new Float32Array(window.analyser.fftSize);
+      window.analyser.getFloatTimeDomainData(samples);
+      return samples.some(value => Math.abs(value) > 0.005);
+    });
     await host.click('#live-mute');
     await host.waitForFunction(() => window.micTrack.readyState === 'ended');
     await watchers[1].click('#leave');
