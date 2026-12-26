@@ -97,6 +97,11 @@ for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split
     const { open, url, errors } = await fixture(t, name);
     const host = await open();
     await host.addInitScript(() => {
+      // Retain the native connections for sender assertions without changing their behavior.
+      window.connections = [];
+      window.RTCPeerConnection = class extends RTCPeerConnection {
+        constructor(config) { super(config); window.connections.push(this); }
+      };
       // Substitute only user-owned hardware and the OS picker. No camera, microphone or desktop is accessed.
       Object.defineProperty(navigator, 'clipboard', { value: { writeText: async link => { window.invite = link; } } });
       Object.defineProperty(navigator.mediaDevices, 'getDisplayMedia', { value: async options => {
@@ -123,7 +128,8 @@ for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split
         volume.gain.value = 0.05;
         source.connect(volume).connect(output);
         source.start();
-        await window.context.resume();
+        // Headless Firefox with no audio sink may keep this promise pending indefinitely.
+        void window.context.resume();
         window.micTrack = output.stream.getAudioTracks()[0];
         return output.stream;
       } });
@@ -154,8 +160,13 @@ for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split
     await host.waitForFunction(() => document.getElementById('live-count').textContent === '2');
     await host.click('#live-mute');
     await host.waitForSelector('#live-mute[aria-pressed=true]');
-    // Measure the decoded remote audio, including a microphone enabled after the offer.
-    await watchers[0].evaluate(() => {
+    assert.deepEqual(await host.evaluate(() => window.connections.map(pc =>
+      pc.getSenders().some(sender => sender.track === window.micTrack))), [true, true]);
+    for (const page of watchers) {
+      assert.equal(await page.evaluate(() => document.querySelector('video').srcObject.getAudioTracks().length), 1);
+    }
+    // Chromium provides an audio clock without a physical output. Check decoded samples there too.
+    if (name === 'chromium') await watchers[0].evaluate(() => {
       document.querySelector('#sound').addEventListener('click', () => {
         const context = window.audioContext = new AudioContext();
         const input = context.createMediaStreamSource(document.querySelector('video').srcObject);
@@ -166,13 +177,15 @@ for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split
     });
     await watchers[0].click('#sound');
     assert.ok(await watchers[0].evaluate(() => !document.querySelector('video').muted));
-    await watchers[0].waitForFunction(() => {
+    if (name === 'chromium') await watchers[0].waitForFunction(() => {
       const samples = new Float32Array(window.analyser.fftSize);
       window.analyser.getFloatTimeDomainData(samples);
       return samples.some(value => Math.abs(value) > 0.005);
     });
     await host.click('#live-mute');
     await host.waitForFunction(() => window.micTrack.readyState === 'ended');
+    await host.waitForFunction(() => window.connections.every(pc =>
+      pc.getSenders().every(sender => sender.track !== window.micTrack)));
     await watchers[1].click('#leave');
     await host.waitForFunction(() => document.getElementById('live-count').textContent === '1');
     await host.click('#live-end');
