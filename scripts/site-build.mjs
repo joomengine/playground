@@ -130,7 +130,7 @@ export async function applySiteBuild({ root, directory, siteDirectory, canonical
     throw new Error('Downstream composition requires the matching official engine and a fork source commit.');
   }
   const profile = await readSiteProfile(siteDirectory);
-  // Inherit the released engine's public settings, including any upstream deployment overrides.
+  // Replace the engine's Live settings with the fork's own opt-in and endpoint.
   manifest.live = resolveLiveConfiguration(manifest.live, profile, environment);
   canonicalUrl = sitePublicUrl(profile.publicUrl ?? canonicalUrl);
   const seedPackages = manifest.deploys.packages;

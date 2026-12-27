@@ -2,7 +2,9 @@ import { normalizeLiveConfiguration, normalizeLiveSettings } from '../src/live-c
 
 /** Shared by source builds, fork composition and the scheduled fork change check. */
 export function resolveLiveConfiguration(base, profile = {}, environment = process.env) {
-  const live = normalizeLiveConfiguration(base);
+  // Validate the published artifact, but never copy another site's permission,
+  // signaling endpoint or ICE settings into this deployment.
+  normalizeLiveConfiguration(base);
   const settings = normalizeLiveSettings(profile.live ?? {});
   const overrides = {};
   const { PLAYGROUND_LIVE_ENABLED: flag, PLAYGROUND_LIVE_ENDPOINT: endpoint, PLAYGROUND_LIVE_ICE_SERVERS: ice } = environment;
@@ -12,8 +14,9 @@ export function resolveLiveConfiguration(base, profile = {}, environment = proce
     try { overrides.iceServers = JSON.parse(ice); }
     catch { throw new TypeError('PLAYGROUND_LIVE_ICE_SERVERS must be JSON.'); }
   }
-  // A fork can always opt out. A dedicated signaling origin opts in even on staging.
-  const enabled = profile.features?.live !== false && (flag ? flag === 'true'
-    : Boolean(endpoint || settings.endpoint || profile.features?.live || live.enabled));
-  return normalizeLiveConfiguration({ ...live, ...settings, ...overrides, enabled });
+  const local = normalizeLiveSettings({ ...settings, ...overrides });
+  if (flag !== 'true' || profile.features?.live === false || !local.endpoint) {
+    return normalizeLiveConfiguration({ enabled: false, endpoint: null, iceServers: null });
+  }
+  return normalizeLiveConfiguration({ enabled: true, endpoint: local.endpoint, iceServers: local.iceServers ?? null });
 }

@@ -15,15 +15,20 @@ test('scheduled fork selection sees public Live variable changes and removal wit
   const published = { sourceCommit, upstreamEngine: { buildId: engine.buildId }, deployment: { canonicalUrl }, live };
   const current = (deployed, vars, profile) => currentForkDeployment(deployed,
     { engine, profile, canonicalUrl, environment: { GITHUB_SHA: sourceCommit, ...vars } });
-  assert.equal(current(published), true);
+  const disabled = { ...published, live: { enabled: false, endpoint: null, iceServers: null } };
+  assert.equal(current(published), false);
+  assert.equal(current(disabled), true);
+  assert.equal(current(disabled, { PLAYGROUND_LIVE_ENABLED: 'true' }), true);
   assert.equal(current(published, { PLAYGROUND_LIVE_ENABLED: 'false' }), false);
-  assert.equal(current(published, { PLAYGROUND_LIVE_ICE_SERVERS: '[]' }), false);
-  const override = { PLAYGROUND_LIVE_ENDPOINT: 'https://dedicated.example.org' };
+  const override = { PLAYGROUND_LIVE_ENABLED: 'true', PLAYGROUND_LIVE_ENDPOINT: 'https://dedicated.example.org' };
+  assert.equal(current(disabled, override), false);
   const dedicated = { ...published, live: { ...live, endpoint: override.PLAYGROUND_LIVE_ENDPOINT } };
   assert.equal(current(published, override), false);
   assert.equal(current(dedicated, override), true);
   assert.equal(current(dedicated), false);
-  assert.equal(current(dedicated, {}, { live: { endpoint: override.PLAYGROUND_LIVE_ENDPOINT } }), true);
+  assert.equal(current(dedicated, { ...override, PLAYGROUND_LIVE_ICE_SERVERS: '[]' }), false);
+  assert.equal(current(dedicated, { PLAYGROUND_LIVE_ENDPOINT: override.PLAYGROUND_LIVE_ENDPOINT }), false);
+  assert.equal(current(dedicated, { PLAYGROUND_LIVE_ENABLED: 'true' }, { live: { endpoint: override.PLAYGROUND_LIVE_ENDPOINT } }), true);
 });
 
 async function engineFixture(t, { stale = false, link = false } = {}) {

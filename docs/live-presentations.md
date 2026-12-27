@@ -23,7 +23,7 @@ The viewer removes the invitation from the address bar. To rejoin after a reload
 - The shared Worker allows **six simultaneous viewers**, 24 viewer admissions including reconnects and a maximum room duration of **two hours**. Each viewer adds a separate outbound video stream. For a slow uplink, reduce the size of the captured window or invite fewer people.
 - Native WebRTC negotiates a direct encrypted connection when possible. Peers can learn each other's network addresses. The signaling Worker receives room and connection metadata. It does not receive the video. A configured TURN service can relay encrypted media when a direct path fails.
 - Without TURN credentials, or when the relay budget is exhausted, some networks cannot connect. The default shared configuration uses Cloudflare STUN. Optional Cloudflare TURN or self-managed coturn credentials come from the Worker only.
-- [Fork configuration](fork-playground.md#configure-live-presentations) covers disabling Live and overriding the public endpoint or STUN list. [Worker setup](../services/live-worker/README.md) covers credentials, quota, origins and deployment. Deploy and verify the Worker at the configured endpoint before enabling its public UI. The production default is `https://live.joomengine.org`. Staging starts disabled.
+- Live is off by default. Each repository must set `PLAYGROUND_LIVE_ENABLED=true` and supply its own endpoint. The main site uses `PLAYGROUND_LIVE_ENDPOINT=https://live.joomengine.org`. Forks do not inherit either value. See [fork configuration](fork-playground.md#configure-live-presentations) for the exact steps and [Worker setup](../services/live-worker/README.md) for credentials, quota, origins and deployment.
 
 ## Verification
 

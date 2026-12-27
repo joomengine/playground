@@ -10,21 +10,34 @@ const staging = JSON.parse(await readFile(new URL('../config/live.staging.json',
 const dedicated = 'https://live.example.org';
 const iceServers = [{ urls: ['stun:ice.example.org:3478', 'stun:[2001:db8::2]:3478'] }];
 
-test('Live inherits the selected deployment and supports independent fork and environment overrides', () => {
-  assert.deepEqual(resolveLiveConfiguration(production, {}, {}), production);
-  assert.deepEqual(resolveLiveConfiguration(staging, {}, {}), staging);
-  assert.equal(staging.enabled, false);
-  assert.equal(staging.endpoint, null);
-  assert.equal(production.enabled, true);
+const disabled = { enabled: false, endpoint: null, iceServers: null };
+const main = { PLAYGROUND_LIVE_ENABLED: 'true', PLAYGROUND_LIVE_ENDPOINT: 'https://live.joomengine.org' };
+
+test('main opts in explicitly and forks never inherit its Live service', () => {
+  assert.deepEqual(production, disabled);
+  assert.deepEqual(staging, disabled);
+  const engine = resolveLiveConfiguration(production, {}, { ...main, PLAYGROUND_LIVE_ICE_SERVERS: JSON.stringify(iceServers) });
+  assert.deepEqual(engine, { enabled: true, endpoint: main.PLAYGROUND_LIVE_ENDPOINT, iceServers });
+  for (const vars of [{}, { PLAYGROUND_LIVE_ENABLED: '', PLAYGROUND_LIVE_ENDPOINT: '' },
+    { PLAYGROUND_LIVE_ENABLED: 'true' }, { PLAYGROUND_LIVE_ENDPOINT: dedicated },
+    { ...main, PLAYGROUND_LIVE_ENABLED: 'false' }]) {
+    assert.deepEqual(resolveLiveConfiguration(engine, {}, vars), disabled);
+  }
+  const profile = { features: { live: true }, live: { endpoint: dedicated, iceServers } };
+  assert.deepEqual(resolveLiveConfiguration(engine, profile, {}), disabled);
+  assert.deepEqual(resolveLiveConfiguration(engine, {}, main), { enabled: true, endpoint: main.PLAYGROUND_LIVE_ENDPOINT, iceServers: null });
+  assert.deepEqual(resolveLiveConfiguration(engine, {}, { ...main, PLAYGROUND_LIVE_ENDPOINT: dedicated }),
+    { enabled: true, endpoint: dedicated, iceServers: null });
+});
+
+test('a local profile can supply the endpoint or veto Live, and public variables can override ICE', () => {
   const profile = { live: { endpoint: dedicated + '/', iceServers } };
-  assert.deepEqual(resolveLiveConfiguration(staging, profile, {}), { enabled: true, endpoint: dedicated, iceServers });
-  assert.deepEqual(resolveLiveConfiguration(production, profile, {
-    PLAYGROUND_LIVE_ENABLED: 'false', PLAYGROUND_LIVE_ENDPOINT: 'https://other.example.org',
-    PLAYGROUND_LIVE_ICE_SERVERS: 'null',
-  }), { enabled: false, endpoint: 'https://other.example.org', iceServers: null });
-  assert.deepEqual(resolveLiveConfiguration(production, {}, { PLAYGROUND_LIVE_ICE_SERVERS: '[]' }).iceServers, []);
-  assert.deepEqual(resolveLiveConfiguration(production, {}, { PLAYGROUND_LIVE_ICE_SERVERS: JSON.stringify(iceServers) }).iceServers, iceServers);
-  assert.equal(resolveLiveConfiguration(production, { features: { live: false } }, { PLAYGROUND_LIVE_ENABLED: 'true' }).enabled, false);
+  assert.deepEqual(resolveLiveConfiguration(staging, profile, { PLAYGROUND_LIVE_ENABLED: 'true' }),
+    { enabled: true, endpoint: dedicated, iceServers });
+  assert.deepEqual(resolveLiveConfiguration(production, profile, { ...main, PLAYGROUND_LIVE_ICE_SERVERS: 'null' }),
+    { enabled: true, endpoint: main.PLAYGROUND_LIVE_ENDPOINT, iceServers: null });
+  assert.deepEqual(resolveLiveConfiguration(production, {}, { ...main, PLAYGROUND_LIVE_ICE_SERVERS: '[]' }).iceServers, []);
+  assert.deepEqual(resolveLiveConfiguration(production, { features: { live: false } }, main), disabled);
   assert.match(siteFeatureStyles({ live: false }), /#live-button, #live-dialog, #live-controls/);
   assert.doesNotMatch(siteFeatureStyles({ share: false }), /#live-button/);
 });
@@ -49,14 +62,16 @@ test('public profiles permit HTTPS origins and local development, rejecting path
 });
 
 test('presenter and viewer load the same project-local configuration and fail closed when unavailable', async () => {
+  const enabled = resolveLiveConfiguration(production, {}, main);
   for (const base of ['https://demo.example.org/project/', 'https://demo.example.org/project/live.html#invite']) {
     assert.deepEqual(await loadLiveConfiguration(base, async (url, init) => {
       assert.equal(url.href, 'https://demo.example.org/project/config/live.json');
       assert.equal(init.credentials, 'omit');
       assert.equal(init.redirect, 'error');
       assert.equal(init.cache, 'no-store');
-      return Response.json(production);
-    }), production);
+      return Response.json(enabled);
+    }), enabled);
+    assert.deepEqual(await loadLiveConfiguration(base, async () => Response.json(production)), disabled);
   }
   for (const fetcher of [() => { throw new Error('offline'); }, () => new Response('', { status: 404 }),
     () => new Response('not JSON'), () => Response.json({ ...production, endpoint: 'http://external.example.org' }),

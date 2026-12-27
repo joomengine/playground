@@ -738,7 +738,7 @@ headers. `toolbar=0` starts with both bars hidden and the same restore tabs
 available. A raw site-preview URL still requires its owning playground tab.
 **[Present live](docs/live-presentations.md)** lets invited viewers watch the current
 Playground tab or window with optional microphone audio. The site stays in the
-presenter’s browser.
+presenter’s browser. Live is [off by default on forks](docs/fork-playground.md#configure-live-presentations).
 
 **Share** launches an independent installation from the same public deployment
 configuration; hiding controls keeps the current site running in its original tab.

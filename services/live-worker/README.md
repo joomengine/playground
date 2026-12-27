@@ -10,18 +10,43 @@ media and charge for traffic.
 
 ## Deploy from GitHub
 
-Run **Deploy live production** using the `network-production` environment.
-Use the same `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as the network
-Worker. The deployment needs permission to publish Workers and create the
-configured custom domain when one is selected. The Worker has its own name,
-`joomengine-live`, and two SQLite-backed Durable Objects. Wrangler provisions
-both on the first deployment.
+The **Deploy live production** workflow reads the existing `CLOUDFLARE_API_TOKEN`
+and `CLOUDFLARE_ACCOUNT_ID` from the `network-production` environment. It
+publishes the `joomengine-live` Worker and provisions two SQLite-backed Durable
+Objects. The workflow leaves DNS and zone routes under manual control. The
+token needs permission to deploy to this Worker. No DNS or zone route write
+permission is required for this workflow.
 
-The upstream public origin defaults to `https://live.joomengine.org`. Set
-`PLAYGROUND_LIVE_ENDPOINT` for a different origin. A fork deploying its own
-Worker without an override uses its workers.dev address. Configure the static
-client to use the deployed HTTPS origin. A fork using the shared service needs
-no Worker deployment or Cloudflare secrets.
+### Set up the Worker and route once
+
+1. In Cloudflare **Workers & Pages**, look for `joomengine-live`. If it doesn't
+   exist, choose **Create application → Start with Hello World!**, name it
+   `joomengine-live` and deploy. This lets an existing deployment token with
+   Editor access to this Worker update it without needing permission to create
+   Workers. A read-only token cannot publish code.
+2. In the `joomengine.org` zone open **DNS → Records → Add record**. Select
+   **AAAA**, name `live`, IPv6 address `100::`, **Proxied** (orange cloud),
+   TTL **Auto**. Save. Cloudflare documents [this address for an originless
+   setup](https://developers.cloudflare.com/dns/manage-dns-records/how-to/create-dns-records/).
+3. Open **Workers & Pages → joomengine-live → Settings → Domains & Routes →
+   Add → Route**. Select zone `joomengine.org` and pattern `live.joomengine.org/*`.
+   Save the [route](https://developers.cloudflare.com/workers/configuration/routing/routes/).
+   Use **Route** for this manually managed DNS record. Fork operators should
+   substitute their own zone and hostname in both steps.
+4. Run **Actions → Deploy live production → Run workflow** on `main`. This
+   replaces the starter code. Verify that `https://live.joomengine.org/health`
+   responds with `{"ok":true}`. A DNS record alone cannot invoke the Worker.
+
+### Configure the Pages client
+
+In **Settings → Secrets and variables → Actions → Variables**, configure
+the main repository with `PLAYGROUND_LIVE_ENABLED=true` and
+`PLAYGROUND_LIVE_ENDPOINT=https://live.joomengine.org`. The Pages build uses
+these repository variables to enable the interface and connect to that origin.
+Changing the endpoint never changes Cloudflare routing.
+Every [fork](../../docs/fork-playground.md#configure-live-presentations)
+starts with Live disabled, even if the upstream site is presenting. A fork
+that explicitly chooses a shared service needs no Worker deployment or secrets.
 
 | Optional setting | GitHub configuration | Behaviour |
 | --- | --- | --- |
@@ -57,9 +82,8 @@ wrangler=../network-worker/node_modules/.bin/wrangler
 ```
 
 To deploy from that directory, authenticate Wrangler, then run
-`"$wrangler" deploy`. A plain deployment uses workers.dev. For a custom
-hostname, add the intended domain to the Worker in Cloudflare or use the
-GitHub workflow. Check `GET /health` on the chosen origin for `{"ok":true}`.
+`"$wrangler" deploy`. The configuration disables workers.dev and preview
+URLs. Set up the manual route above and check `GET /health` for `{"ok":true}`.
 Verify an actual invitation between browsers on different networks as well.
 The health check covers HTTP routing only.
 

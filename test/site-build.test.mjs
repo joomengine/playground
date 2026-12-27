@@ -40,8 +40,9 @@ test('compose the shipped fork example against a reusable engine in a project Pa
   const canonicalUrl = 'https://extension.github.io/Field-Notes/';
   await applySiteBuild({ root, directory, siteDirectory, canonicalUrl, sourceCommit, upstream, environment: {} });
   const composed = await json(path.join(directory, 'assets/manifest.json'));
-  assert.deepEqual(composed.live, manifest.live);
-  assert.deepEqual(await json(path.join(directory, 'config/live.json')), manifest.live);
+  const disabled = { enabled: false, endpoint: null, iceServers: null };
+  assert.deepEqual(composed.live, disabled);
+  assert.deepEqual(await json(path.join(directory, 'config/live.json')), disabled);
   assert.equal(composed.deployment.canonicalUrl, canonicalUrl);
   assert.deepEqual(composed.defaults, { joomlaVersion: '5.4.0', phpVersion: '8.4' });
   assert.deepEqual(composed.upstreamEngine, upstream);

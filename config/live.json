@@ -1,5 +1,5 @@
 {
-  "enabled": true,
-  "endpoint": "https://live.joomengine.org",
+  "enabled": false,
+  "endpoint": null,
   "iceServers": null
 }

@@ -152,15 +152,29 @@ These settings require no custom JavaScript or workflow changes.
 
 ### Configure Live presentations
 
-By default a fork inherits the published engine's [Live presentation](live-presentations.md)
-service. The presenter and the viewer both read `config/live.json` from the
-fork's own Pages directory. The build records the same public settings in
-`assets/manifest.json` under `live`. The existing `share` setting controls
-deployment links independently.
+[Live presentations](live-presentations.md) are **off by default**. Publishing
+from an engine with Live enabled does not enable it on your fork. The fork
+discards the engine's Live endpoint and ICE settings. Share links are independent.
 
-To disable Live, merge this switch into `site/playground.json`. It also
-disables joining from this fork's `live.html`, even if an Actions variable
-enables the feature. Leave the switch out to follow the engine default.
+To enable Live on your fork, open **Settings → Secrets and variables → Actions
+→ Variables**. Choose **New repository variable** for each of these settings.
+
+1. Set `PLAYGROUND_LIVE_ENABLED` to `true`. An unset or empty variable means
+   `false`, even when the site profile has `features.live: true`.
+2. Set `PLAYGROUND_LIVE_ENDPOINT` to the HTTPS origin of your Live Worker,
+   for example `https://live.example.org`. You can also explicitly select a
+   shared service that allows your origin. Without a local endpoint the
+   presentation button and viewer remain disabled.
+3. Run **Actions → Publish fork playground → Run workflow**. Older forks must
+   sync the fork publishing workflow and build scripts to pass these variables.
+
+The presenter and viewer read the fork's own `config/live.json`. Confirm
+that it matches the `live` section in `assets/manifest.json`. To turn Live
+off, remove `PLAYGROUND_LIVE_ENABLED` or set it to `false` and republish.
+This clears the endpoint and ICE list from the generated Live configuration.
+
+The following switch in `site/playground.json` also disables both the
+presenter and viewer, even when the repository variable is `true`.
 
 ```json
 {
@@ -169,9 +183,10 @@ enables the feature. Leave the switch out to follow the engine default.
 }
 ```
 
-To use your own signaling service, deploy the [Live Worker](../services/live-worker/)
-and set the origin of that deployment. The following example uses a custom
-domain. Allow the fork's Pages origin in the Worker's `ALLOWED_ORIGINS` when
+To host your own service, deploy the [Live Worker](../services/live-worker/).
+For the Pages client, you can also set the endpoint in your fork's
+`site/playground.json`. You still need `PLAYGROUND_LIVE_ENABLED=true`.
+Allow the fork's Pages origin in the Worker's `ALLOWED_ORIGINS` when
 restricting access. For a project at `https://example.github.io/demo/`, the
 origin is `https://example.github.io`.
 
@@ -193,7 +208,7 @@ own STUN and TURN servers, leave `iceServers` at `null` and configure
 
 | `live.iceServers` | Connection behavior |
 | --- | --- |
-| Omitted | Inherit the engine's selection. |
+| Omitted | Request connection settings from the explicitly selected Worker. |
 | `null` | Ask the signaling Worker for its ICE servers, including temporary TURN credentials when configured. |
 | `[{"urls":"stun:stun.cloudflare.com:3478"}]` | Replace the Worker's list with public STUN only. Some networks require a TURN relay and cannot connect this way. Each entry may instead contain an array of STUN URLs under `urls`. |
 | `[]` | Use only candidates available without STUN or TURN. Suitable for local testing. |
@@ -202,21 +217,18 @@ Keep TURN credentials and service keys in the Worker's secrets. The site
 profile and build variables accept only public `stun:` URLs and reject
 credential fields. A missing or invalid public configuration disables Live.
 
-The build also accepts three optional **public** Actions variables. A nonempty
-value overrides the corresponding profile and engine setting. The
+The build accepts three **public** Actions variables. A nonempty
+endpoint or ICE list overrides the corresponding local profile setting. The
 `features.live` opt-out always wins.
 
 | Variable | Value |
 | --- | --- |
-| `PLAYGROUND_LIVE_ENABLED` | `true` or `false`. Enabling requires a configured endpoint. |
-| `PLAYGROUND_LIVE_ENDPOINT` | Signaling service origin. Setting an origin enables Live unless explicitly disabled. |
+| `PLAYGROUND_LIVE_ENABLED` | Only `true` opts in. The default is `false`. |
+| `PLAYGROUND_LIVE_ENDPOINT` | Signaling service origin. An endpoint alone never enables Live. |
 | `PLAYGROUND_LIVE_ICE_SERVERS` | JSON array as shown above, or the literal `null` to use the Worker. |
 
-Set these variables before running a source build or publishing a fork.
 Scheduled fork checks detect changes to the resolved settings even when
-both commits are unchanged. For older forks, sync the publishing workflow
-to pick up variable support. A profile under `site/` only needs the updated
-published engine.
+both commits are unchanged.
 
 ### Offer extension downloads
 
