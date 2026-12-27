@@ -5,9 +5,11 @@ import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { Unzip, UnzipInflate } from 'fflate';
 import { normalizeNetworkConfig } from '../src/network-config.mjs';
+import { normalizeLiveConfiguration } from '../src/live-config.mjs';
 
 export const serverCredentialNames = Object.freeze([
   'CLOUDFLARE_API_TOKEN',
+  'TURN_KEY_ID', 'TURN_KEY_API_TOKEN', 'TURN_SHARED_SECRET',
 ]);
 
 export function createBuildCanaries() {
@@ -28,8 +30,8 @@ export function canaryRepresentations(canaries) {
 }
 
 function privatePath(relative) {
-  return /(?:^|\/)services\/network-worker(?:\/|$)/.test(relative)
-    || /(?:^|\/)(?:wrangler\.(?:jsonc?|toml)|\.dev\.vars(?:\..+)?|\.env(?:\..+)?|network\.staging\.json|public-artifact-canaries\.json)$/.test(relative)
+  return /(?:^|\/)services\/(?:network|live)-worker(?:\/|$)/.test(relative)
+    || /(?:^|\/)(?:wrangler\.(?:jsonc?|toml)|\.dev\.vars(?:\..+)?|\.env(?:\..+)?|(?:network|live)\.staging\.json|public-artifact-canaries\.json)$/.test(relative)
     || /^(?:\.git|\.github)(?:\/|$)/.test(relative);
 }
 
@@ -106,6 +108,10 @@ export async function verifyPublicArtifact({ directory, canaries, environment = 
   const normalized = normalizeNetworkConfig(config);
   if (!isDeepStrictEqual(config, normalized) || !isDeepStrictEqual(manifest.network, normalized)) {
     throw new Error('Public network manifest/config must contain only the complete normalized public schema.');
+  }
+  const live = JSON.parse(await readFile(path.join(directory, 'config/live.json'), 'utf8'));
+  if (!isDeepStrictEqual(live, normalizeLiveConfiguration(live)) || !isDeepStrictEqual(manifest.live, live)) {
+    throw new Error('Public Live manifest/config must contain only the complete normalized public schema.');
   }
   if (manifest.schemaVersion !== 1 || !/^[a-f0-9]{40}$/.test(manifest.sourceCommit || '')
     || manifest.deployment?.environment !== environment) throw new Error('Public artifact deployment identity is invalid.');

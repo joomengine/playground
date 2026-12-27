@@ -1,0 +1,41 @@
+name: Deploy live production
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Test and deploy Live Worker
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: network-production
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version-file: '.node-version'
+          cache: npm
+          cache-dependency-path: services/network-worker/package-lock.json
+      - run: npm ci --ignore-scripts --prefix services/network-worker
+      - run: node --test services/live-worker/*.test.mjs
+      - name: Deploy signaling and Durable Objects
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TURN_KEY_ID: ${{ secrets.TURN_KEY_ID }}
+          TURN_KEY_API_TOKEN: ${{ secrets.TURN_KEY_API_TOKEN }}
+          TURN_SHARED_SECRET: ${{ secrets.TURN_SHARED_SECRET }}
+          STUN_URLS: ${{ vars.STUN_URLS }}
+          TURN_URLS: ${{ vars.TURN_URLS }}
+          TURN_DAILY_LIMIT: ${{ vars.TURN_DAILY_LIMIT }}
+          ALLOWED_ORIGINS: ${{ vars.ALLOWED_ORIGINS }}
+        run: bash services/live-worker/deploy.sh

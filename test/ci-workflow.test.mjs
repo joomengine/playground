@@ -7,6 +7,17 @@ const validation = readFileSync(new URL('../.github/workflows/validate.yml', imp
 const sourceMode = "(github.repository == 'joomengine/playground' || (vars.PLAYGROUND_FORK_PAGES != 'true' && vars.PLAYGROUND_FORK_PAGES != 'manual'))";
 const publishing = readFileSync(new URL('../.github/workflows/pages.yml', import.meta.url), 'utf8');
 
+test('Live domain configuration stays out of the Worker deployment', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/live-production.yml', import.meta.url), 'utf8');
+  const deploy = readFileSync(new URL('../services/live-worker/deploy.sh', import.meta.url), 'utf8');
+  const config = JSON.parse(readFileSync(new URL('../services/live-worker/wrangler.jsonc', import.meta.url), 'utf8'));
+  assert.doesNotMatch(workflow + deploy, /PLAYGROUND_LIVE_ENDPOINT|custom_domain|--routes?\b/);
+  assert.equal(config.workers_dev, false);
+  assert.equal(config.preview_urls, false);
+  assert.ok(!('routes' in config) && !('route' in config));
+  assert.match(validation, /PLAYGROUND_LIVE_ENDPOINT: \$\{\{ vars\.PLAYGROUND_LIVE_ENDPOINT \}\}/);
+});
+
 // Read the repository's job blocks without introducing a separate YAML runtime dependency.
 function job(source, id) {
   const lines = source.split('\n');

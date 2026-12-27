@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { isDeepStrictEqual, promisify } from 'node:util';
 import { createWriteStream } from 'node:fs';
 import { appendFile, cp, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -10,6 +10,7 @@ import { pipeline } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { inventory, safeArchivePath } from './assets.mjs';
+import { resolveLiveConfiguration } from './live-config.mjs';
 
 const exec = promisify(execFile);
 
@@ -42,7 +43,7 @@ async function metadata(base, file, fetcher) {
 }
 
 /** The deployed ID changes on same-commit nightly rebuilds. The source SHA selects its matching build tools. */
-export async function publishedEngine({ base = upstreamURL, fetcher = fetch } = {}) {
+export async function publishedEngine({ base = upstreamURL, fetcher = fetch, includeLive = false } = {}) {
   const [build, manifest] = await Promise.all([
     metadata(base, 'build.json', fetcher), metadata(base, 'assets/manifest.json', fetcher),
   ]);
@@ -52,7 +53,8 @@ export async function publishedEngine({ base = upstreamURL, fetcher = fetch } = 
     || !/^[1-9][0-9]*$/.test(manifest.engineBuild?.runId)) {
     throw new Error('The official deployment has not published a compatible, released engine build.');
   }
-  return { buildId: build.id, sourceCommit: manifest.sourceCommit, runId: String(manifest.engineBuild.runId) };
+  return { buildId: build.id, sourceCommit: manifest.sourceCommit, runId: String(manifest.engineBuild.runId),
+    ...(includeLive && manifest.live ? { live: manifest.live } : {}) };
 }
 
 function checkedInventory(entries) {
@@ -148,8 +150,15 @@ export async function fetchEngine({ directory, expected, base = upstreamURL, fet
   }
 }
 
+/** Repository variables can change independently of both source commits and engine releases. */
+export function currentForkDeployment(deployed, { engine, profile, canonicalUrl, environment = process.env }) {
+  return deployed.sourceCommit === environment.GITHUB_SHA && deployed.upstreamEngine?.buildId === engine.buildId
+    && deployed.deployment?.canonicalUrl === canonicalUrl
+    && (!engine.live || isDeepStrictEqual(deployed.live, resolveLiveConfiguration(engine.live, profile, environment)));
+}
+
 async function select() {
-  const engine = await publishedEngine();
+  const engine = await publishedEngine({ includeLive: true });
   const profilePath = path.join(process.env.PLAYGROUND_SITE_DIR, 'playground.json');
   let profile;
   try { profile = JSON.parse(await readFile(profilePath, 'utf8')); }
@@ -164,8 +173,7 @@ async function select() {
     // First publication (HTTP 404) and an old/incompatible site both require a build.
     try {
       const deployed = await metadata(canonical, 'assets/manifest.json', fetch);
-      unchanged = deployed.sourceCommit === process.env.GITHUB_SHA && deployed.upstreamEngine?.buildId === engine.buildId
-        && deployed.deployment?.canonicalUrl === canonical.href;
+      unchanged = currentForkDeployment(deployed, { engine, profile, canonicalUrl: canonical.href });
     } catch { /* Publish and verify the current candidate. */ }
   }
   await appendFile(process.env.GITHUB_OUTPUT, `build=${!unchanged}\nsha=${engine.sourceCommit}\nid=${engine.buildId}\nrun_id=${engine.runId}\nurl=${canonical.href}\n`);

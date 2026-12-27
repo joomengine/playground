@@ -16,6 +16,7 @@ test('compose the shipped fork example against a reusable engine in a project Pa
   const siteDirectory = path.join(root, 'site');
   await mkdir(path.join(directory, 'src/locales'), { recursive: true });
   await mkdir(path.join(directory, 'assets'));
+  await mkdir(path.join(directory, 'config'));
   await mkdir(path.join(root, 'deploys'));
   await cp(path.join(project, 'index.html'), path.join(root, 'index.html'));
   for (const file of ['schema.json', 'catalog.schema.json', 'document.schema.json']) {
@@ -29,6 +30,7 @@ test('compose the shipped fork example against a reusable engine in a project Pa
   const sourceCommit = '3'.repeat(40);
   const upstream = { sourceCommit: engineCommit, buildId, runId: '100' };
   const manifest = { schemaVersion: 1, sourceCommit: engineCommit, deploys: { packages: [] }, deployment: { environment: 'production' },
+    live: { enabled: true, endpoint: 'https://upstream.example.org', iceServers: null },
     defaults: { phpVersion: '8.3', joomlaVersion: '6.2.0' }, php: ['8.3', '8.4'],
     joomla: [{ version: '6.2.0', php: ['8.3'] }, { version: '5.4.0', php: ['8.3', '8.4'] }] };
   await writeFile(path.join(directory, 'assets/manifest.json'), JSON.stringify(manifest));
@@ -36,8 +38,11 @@ test('compose the shipped fork example against a reusable engine in a project Pa
   await writeFile(path.join(directory, 'build.json'), JSON.stringify({ schemaVersion: 1, id: buildId }));
   await writeFile(path.join(directory, 'CNAME'), 'playground.joomengine.org\n');
   const canonicalUrl = 'https://extension.github.io/Field-Notes/';
-  await applySiteBuild({ root, directory, siteDirectory, canonicalUrl, sourceCommit, upstream });
+  await applySiteBuild({ root, directory, siteDirectory, canonicalUrl, sourceCommit, upstream, environment: {} });
   const composed = await json(path.join(directory, 'assets/manifest.json'));
+  const disabled = { enabled: false, endpoint: null, iceServers: null };
+  assert.deepEqual(composed.live, disabled);
+  assert.deepEqual(await json(path.join(directory, 'config/live.json')), disabled);
   assert.equal(composed.deployment.canonicalUrl, canonicalUrl);
   assert.deepEqual(composed.defaults, { joomlaVersion: '5.4.0', phpVersion: '8.4' });
   assert.deepEqual(composed.upstreamEngine, upstream);
@@ -52,7 +57,23 @@ test('compose the shipped fork example against a reusable engine in a project Pa
   assert.equal(JSON.parse(html.match(/id="playground-site">([^<]+)</)[1]).features.deployments, false);
   const entries = await json(path.join(directory, 'asset-inventory.json'));
   assert.ok(entries.some(({ path }) => path === 'site/assets/field-notes.svg'));
+  assert.ok(entries.some(({ path }) => path === 'config/live.json'));
   assert.notEqual((await json(path.join(directory, 'build.json'))).id, buildId);
+});
+
+test('site profiles can disable Live or select a public signaling origin without exposing credentials', async t => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'site-live-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  async function read(profile) {
+    await writeFile(path.join(directory, 'playground.json'), JSON.stringify(profile));
+    return readSiteProfile(directory);
+  }
+  const live = { endpoint: 'https://live.example.org', iceServers: [{ urls: 'stun:stun.example.org:3478' }] };
+  assert.deepEqual(await read({ live, features: { live: false } }), { live, features: { live: false } });
+  await assert.rejects(read({ features: { live: 'false' } }), /must be true or false/);
+  await assert.rejects(read({ live: null }), /Live setting/);
+  await assert.rejects(read({ live: { ...live, token: 'secret' } }), /Live setting/);
+  await assert.rejects(read({ live: { iceServers: [{ urls: 'turn:host', credential: 'secret' }] } }), /Live setting/);
 });
 
 test('site profiles validate launch and reset defaults independently of the PHP version', async t => {

@@ -25,6 +25,14 @@ const REFERENCES = [
     connection: "$revisedDbo = (new DatabaseFactory())->getDriver($options['driver'], $options);" },
   { kind: 'console', version: '6.3.0-alpha2-dev', sha256: '8ce091913e770c702e6ceba401b1ff6137984b69d5fa5ea511ee53a90b6fa759',
     connection: "$db = (new DatabaseFactory())->getDriver($settings['driver'], $settings);" },
+  // Reviewed 2026-12-27: the SEF plugin lookup was merged into 7.0. The 6.2 and 6.3
+  // branches set its @since version. All three retain the reviewed database checks.
+  { kind: 'model', version: '7.0.0-alpha1-dev', sha256: '327009ad45ebd89a26a5f4bcf87037e5a3aa8e45f638aebf2f2eaffda5b9513e',
+    connection: "$revisedDbo = (new DatabaseFactory())->getDriver($options['driver'], $options);" },
+  { kind: 'model', version: '6.3.0-alpha3-dev', sha256: 'a36d19780b455849324a3e99264f77036bfb860059f71be84871e46588ddecc0',
+    connection: "$revisedDbo = (new DatabaseFactory())->getDriver($options['driver'], $options);" },
+  { kind: 'model', version: '6.2.3-rc2-dev', sha256: '3852b6e3f6426b81801fb6973116ef9875d9a135a07b9de6416920f82961c603',
+    connection: "$revisedDbo = (new DatabaseFactory())->getDriver($options['driver'], $options);" },
 ];
 const marker = '// Rocket managed browser database validation.';
 const encoder = new TextEncoder();

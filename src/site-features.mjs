@@ -17,6 +17,7 @@ const features = {
   jcbVersion: '.field:has(> #jcb-version)',
   siteLanguage: '.field:has(#language)',
   share: '#share-button, #share-dialog',
+  live: '#live-button, #live-dialog, #live-controls',
   backups: '#backup-button, #local-images-button, #backups-panel',
   savedSites: '#legacy-sites, #recover-button',
   upload: '#upload-site-button',

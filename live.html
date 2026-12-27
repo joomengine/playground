@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Live presentation</title>
+  <link rel="stylesheet" href="./src/live/viewer.css">
+  <script type="module" src="./src/live/viewer.mjs"></script>
+</head>
+<body>
+  <header>
+    <h1 data-i18n="live.title">Live presentation</h1>
+    <div id="on-air" hidden><span data-i18n="live.live">Live</span></div>
+    <button id="sound" type="button" hidden></button>
+    <button id="leave" type="button" data-i18n="live.leave" hidden>Leave</button>
+  </header>
+  <main>
+    <video id="picture" autoplay muted playsinline hidden controls controlslist="nodownload noplaybackrate noremoteplayback" data-i18n-aria-label="live.title"></video>
+    <section id="notice">
+      <p id="status" role="status" aria-live="polite" data-i18n="live.connecting">Connecting…</p>
+      <button id="retry" type="button" data-i18n="action.retry" hidden>Try again</button>
+    </section>
+  </main>
+</body>
+</html>

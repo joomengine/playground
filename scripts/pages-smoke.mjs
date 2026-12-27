@@ -6,7 +6,8 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { normalizeNetworkConfig } from '../src/network-config.mjs';
 
-export const publicationFiles = ['assets/manifest.json', 'config/network.json', 'build.json', 'index.html', 'src/app.mjs'];
+export const publicationFiles = ['assets/manifest.json', 'config/network.json', 'build.json', 'index.html', 'src/app.mjs',
+  'config/live.json', 'live.html'];
 
 function publicURL(value) {
   const url = new URL(value);

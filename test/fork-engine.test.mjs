@@ -5,7 +5,31 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { inventory, sha256 } from '../scripts/assets.mjs';
-import { fetchEngine, publishedEngine } from '../scripts/fork-engine.mjs';
+import { currentForkDeployment, fetchEngine, publishedEngine } from '../scripts/fork-engine.mjs';
+
+test('scheduled fork selection sees public Live variable changes and removal without a new source commit', () => {
+  const live = { enabled: true, endpoint: 'https://live.example.org', iceServers: null };
+  const engine = { buildId: 'd'.repeat(64), live };
+  const canonicalUrl = 'https://demo.example.org/';
+  const sourceCommit = 'f'.repeat(40);
+  const published = { sourceCommit, upstreamEngine: { buildId: engine.buildId }, deployment: { canonicalUrl }, live };
+  const current = (deployed, vars, profile) => currentForkDeployment(deployed,
+    { engine, profile, canonicalUrl, environment: { GITHUB_SHA: sourceCommit, ...vars } });
+  const disabled = { ...published, live: { enabled: false, endpoint: null, iceServers: null } };
+  assert.equal(current(published), false);
+  assert.equal(current(disabled), true);
+  assert.equal(current(disabled, { PLAYGROUND_LIVE_ENABLED: 'true' }), true);
+  assert.equal(current(published, { PLAYGROUND_LIVE_ENABLED: 'false' }), false);
+  const override = { PLAYGROUND_LIVE_ENABLED: 'true', PLAYGROUND_LIVE_ENDPOINT: 'https://dedicated.example.org' };
+  assert.equal(current(disabled, override), false);
+  const dedicated = { ...published, live: { ...live, endpoint: override.PLAYGROUND_LIVE_ENDPOINT } };
+  assert.equal(current(published, override), false);
+  assert.equal(current(dedicated, override), true);
+  assert.equal(current(dedicated), false);
+  assert.equal(current(dedicated, { ...override, PLAYGROUND_LIVE_ICE_SERVERS: '[]' }), false);
+  assert.equal(current(dedicated, { PLAYGROUND_LIVE_ENDPOINT: override.PLAYGROUND_LIVE_ENDPOINT }), false);
+  assert.equal(current(dedicated, { PLAYGROUND_LIVE_ENABLED: 'true' }, { live: { endpoint: override.PLAYGROUND_LIVE_ENDPOINT } }), true);
+});
 
 async function engineFixture(t, { stale = false, link = false } = {}) {
   const work = await mkdtemp(path.join(tmpdir(), 'fork-engine-test-'));

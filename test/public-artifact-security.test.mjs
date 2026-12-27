@@ -12,10 +12,12 @@ async function artifact(t) {
   t.after(() => rm(directory, { recursive: true, force: true }));
   const canaries = createBuildCanaries();
   const config = normalizeNetworkConfig({ endpoint: null });
-  const manifest = { schemaVersion: 1, sourceCommit: 'a'.repeat(40), deployment: { environment: 'production' }, network: config };
+  const live = { enabled: true, endpoint: 'https://live.example.org', iceServers: null };
+  const manifest = { schemaVersion: 1, sourceCommit: 'a'.repeat(40), deployment: { environment: 'production' }, network: config, live };
   const put = async (name, bytes) => { await mkdir(path.dirname(path.join(directory, name)), { recursive: true }); await writeFile(path.join(directory, name), bytes); };
   await put('assets/manifest.json', JSON.stringify(manifest));
   await put('config/network.json', JSON.stringify(config));
+  await put('config/live.json', JSON.stringify(live));
   return { directory, canaries, config, manifest, put, verify: () => verifyPublicArtifact({ directory, canaries }) };
 }
 
@@ -25,7 +27,8 @@ test('the final artifact gate scans generated binary and snapshot data without u
   await fixture.put('assets/joomla/upstream.zip', 'Hash-pinned upstream bytes are not decompressed by this separate check.');
   await fixture.put('assets/snapshots/site.zip', zipSync({ 'site/index.php': strToU8('<?php echo "safe";') }));
   const result = await fixture.verify();
-  assert.equal(result.files, 5); assert.equal(result.snapshots, 1); assert.equal(result.snapshotEntries, 1);
+  assert.equal(result.files, 6); assert.equal(result.snapshots, 1); assert.equal(result.snapshotEntries, 1);
+  for (const secret of ['TURN_KEY_ID', 'TURN_KEY_API_TOKEN', 'TURN_SHARED_SECRET']) assert.ok(result.serverCredentialChecks.includes(secret));
 });
 
 test('raw, encoded, UTF-16 and chunk-spanning server credentials fail without exposing their values', async t => {
@@ -51,7 +54,8 @@ test('compressed generated snapshots cannot conceal server credential canaries',
 
 test('Worker source, private configuration and unselected staging configuration cannot ship publicly', async t => {
   const fixture = await artifact(t);
-  for (const filename of ['services/network-worker/src/index.mjs', 'wrangler.jsonc', '.dev.vars', 'config/.env',
+  for (const filename of ['services/network-worker/src/index.mjs', 'services/live-worker/ice.mjs', 'config/live.staging.json',
+    'wrangler.jsonc', '.dev.vars', 'config/.env',
     'config/.env.development', 'config/.env.test', 'config/.env.production.local', 'config/network.staging.json']) {
     await fixture.put(filename, '{}');
     await assert.rejects(fixture.verify(), /Server-only file/);
@@ -100,6 +104,15 @@ test('public manifest and network config must retain the normalized production s
     await assert.rejects(fixture.verify(), /normalized public schema|deployment identity/);
   }
 
+});
+
+test('public Live configuration rejects TURN credentials and mismatched manifest values', async t => {
+  const fixture = await artifact(t);
+  const { live } = fixture.manifest;
+  await fixture.put('config/live.json', JSON.stringify({ ...live, iceServers: [{ urls: 'turn:relay.example.org', credential: 'private' }] }));
+  await assert.rejects(fixture.verify(), /non-public Live setting/);
+  await fixture.put('config/live.json', JSON.stringify({ ...live, enabled: false }));
+  await assert.rejects(fixture.verify(), /Live manifest/);
 });
 
 test('the mandatory build injects harmless canaries and verifies final snapshots before publication', async () => {

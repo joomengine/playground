@@ -316,7 +316,7 @@ async function updateLaunchReadiness() {
 }
 function openDialog(id) {
   const feature = { 'php-dialog': 'phpSettings', 'deploy-dialog': 'deployments', 'download-dialog': 'download',
-    'credentials-dialog': 'credentials', 'share-dialog': 'share' }[id];
+    'credentials-dialog': 'credentials', 'share-dialog': 'share', 'live-dialog': 'live' }[id];
   if (feature && siteFeatures[feature] === false) return;
   pauseAutomaticLaunch();
   const dialog = $(id);
@@ -2643,6 +2643,11 @@ async function initialize() {
     // checks distinct from the later asynchronous catalog/runtime readiness.
     document.documentElement.dataset.playgroundEnvironment = 'ready';
     if (environment.diagnostic) activity(environment.diagnostic);
+    if (siteFeatures.live !== false && siteFeatures.header !== false) {
+      // A missing optional Live asset must never hold up a Joomla launch.
+      void import('./live/presenter.mjs').then(({ mountPresenter }) =>
+        mountPresenter({ baseURL: deploymentURL, openDialog })).catch(() => { $('live-button').hidden = true; });
+    }
     if (await buildUpdates.check({ force: true })) return;
     $('admin-password').value = password();
     const [manifest, recipes] = await Promise.all([
