@@ -72,6 +72,15 @@ jobs:
         env:
           PAGES_URL: ${{ steps.deployment.outputs.page_url }}
         run: node scripts/pages-smoke.mjs dist
+      - name: Record the PHP selection that passed production smoke tests
+        run: |
+          mkdir -p .cache/php-int64
+          jq -e '.runtime | select(.kind == "release")' dist/assets/manifest.json > .cache/php-int64/published.json
+      - name: Save the published PHP release identity for recovery
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .cache/php-int64/published.json
+          key: published-php-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
   publish-engine:
     name: Publish tested engine for downstream sites

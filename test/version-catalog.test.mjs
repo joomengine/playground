@@ -8,6 +8,7 @@ import { strToU8, unzipSync, zipSync } from 'fflate';
 import { joomlaPackagePhpMinimum, stageVersionCatalog } from '../scripts/version-catalog.mjs';
 import { discoverDynamicCatalog } from '../src/dynamic-catalog.mjs';
 import { compatibleDynamicPhp } from '../src/dynamic-selection.mjs';
+import { pinnedJcbPackages } from '../src/jcb-selection.mjs';
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const sha512 = bytes => createHash('sha512').update(bytes).digest('hex');
@@ -114,6 +115,59 @@ test('partial metadata cannot publish an apparently complete catalog', async t =
 const releasesURL = 'https://api.github.com/repos/joomla/joomla-cms/releases?per_page=100&page=1';
 const discoverPinnedCatalog = options => discoverDynamicCatalog({ ...options,
   pinnedJoomla: [stable], pinnedJcb: [jcb], sources: { nightlyURLs: [], jcbURLs: [] } });
+
+test('unavailable Joomla and JCB 6 feeds retain verified staged pins while JCB 5 refreshes', async t => {
+  const warnings = [];
+  const packageUrl = version => `https://github.com/joomengine/pkg-component-builder/archive/refs/tags/v${version}.zip`;
+  const pinnedBytes = zip('6.2.0'), freshBytes = zip('5.2.1');
+  const pin = { url: packageUrl('6.2.0'), sha256: sha256(pinnedBytes), sha512: sha512(pinnedBytes) };
+  const staged = { sourceUrl: pin.url, sha256: pin.sha256, url: `packages/${pin.sha256}.zip` };
+  const joomla = { sourceUrl: stable.url, sha256: stable.sha256, url: `joomla/Joomla_${stable.version}.zip` };
+  const f = await fixture(t, {
+    pinnedJoomla: [stable], stagedJoomla: [joomla], deployPackages: [staged],
+    pinnedJcb: pinnedJcbPackages({ variants: { 6: { extensions: [pin] } } }),
+    discover: options => discoverDynamicCatalog({ ...options, sources: { nightlyURLs: [] } }),
+    onNightlyWarning: message => warnings.push(message),
+    fetchImpl: async url => {
+      if (url === releasesURL || url.endsWith('/6.x/componentbuilder_update_server.xml')) return new Response(null, { status: 503 });
+      if (url.endsWith('/5.x/componentbuilder_update_server.xml')) return new Response(
+        `<updates><update><element>pkg_component_builder</element><version>5.2.1</version><downloadurl>${packageUrl('5.2.1')}</downloadurl><sha512>${sha512(freshBytes)}</sha512></update></updates>`);
+      assert.equal(url, packageUrl('5.2.1'));
+      return new Response(freshBytes);
+    },
+  });
+  const { assets } = f.configuration;
+  await mkdir(path.join(assets, 'joomla'));
+  await mkdir(path.join(assets, 'packages'));
+  await writeFile(path.join(assets, joomla.url), stableBytes);
+  await writeFile(path.join(assets, staged.url), pinnedBytes);
+  await stageVersionCatalog(f.configuration);
+  const catalog = await f.catalog();
+  assert.deepEqual(catalog.warnings, warnings);
+  assert.equal(warnings.length, 2);
+  assert.ok(warnings.some(message => /Joomla releases.*HTTP 503/.test(message)));
+  assert.ok(warnings.some(message => /JCB 6.*HTTP 503/.test(message)));
+  assert.equal(catalog.joomla[0].url, joomla.url);
+  assert.deepEqual(catalog.jcb.map(entry => [entry.version, entry.sha256]), [['6.2.0', pin.sha256], ['5.2.1', sha256(freshBytes)]]);
+
+  const retry = { ...f.configuration, onNightlyWarning: () => {}, fetchImpl: async url => {
+    if (url === releasesURL) throw new DOMException('Deadline exceeded', 'TimeoutError');
+    if (url.endsWith('/6.x/componentbuilder_update_server.xml')) return new Response('<updates></updates>');
+    return f.configuration.fetchImpl(url);
+  } };
+  await stageVersionCatalog(retry);
+  const retained = await f.catalog();
+  assert.deepEqual(retained.jcb, catalog.jcb);
+  assert.ok(retained.warnings.some(message => /Joomla releases.*connection unavailable/.test(message)));
+  assert.ok(retained.warnings.some(message => /JCB 6.*No usable stable release/.test(message)));
+
+  // The build must reverify the staged archive even when a healthy cache exists.
+  await writeFile(path.join(assets, staged.url), zip('changed'));
+  const discover = async () => ({ joomla: [stable], jcb: [], errors: [{ source: 'jcb-updates-2', message: 'HTTP 503' }] });
+  await assert.rejects(stageVersionCatalog({ ...f.configuration, discover }), /published sha256 checksum/);
+  await assert.rejects(stageVersionCatalog({ ...f.configuration, discover, deployPackages: [] }), /incomplete version catalog/);
+  assert.deepEqual(await f.catalog(), retained);
+});
 
 test('the build token authenticates release metadata without entering packages or the published catalog', async t => {
   const token = 'build-only-github-token';

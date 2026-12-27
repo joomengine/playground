@@ -6,12 +6,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { download, forwardVersion, metadata, registry, registryEntry } from './npm-releases.mjs';
+import { reportFailure } from './update-report.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const noticeDirectory = 'dependencies/joomengine-code';
 const provenanceFile = `${noticeDirectory}/provenance.json`;
 const integration = '@codingame/monaco-vscode-api';
-const languagePackages = ['php-parser', 'vscode-html-languageservice', 'vscode-languageserver-textdocument'];
 const json = value => `${JSON.stringify(value, null, 2)}\n`;
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const readJson = async file => JSON.parse(await readFile(file, 'utf8'));
@@ -23,17 +23,13 @@ function revision(value) {
 export function updateEditorPins(manifest, releases) {
   const next = structuredClone(manifest);
   for (const [name, current] of Object.entries(manifest.dependencies)) {
-    let upstream;
     let alias = '';
-    if (name.startsWith('@codingame/monaco-vscode-')) upstream = integration;
-    else if (['vscode', 'monaco-editor'].includes(name)) {
+    if (['vscode', 'monaco-editor'].includes(name)) {
       const target = name === 'vscode' ? 'extension-api' : 'editor-api';
       alias = `npm:@codingame/monaco-vscode-${target}@`;
       assert.ok(current.startsWith(alias), `Unexpected ${name} alias`);
-      upstream = integration;
-    } else if (languagePackages.includes(name)) upstream = name;
-    else continue;
-    next.dependencies[name] = alias + forwardVersion(name, current.slice(alias.length), releases[upstream].version);
+    } else if (!name.startsWith('@codingame/monaco-vscode-')) continue;
+    next.dependencies[name] = alias + forwardVersion(name, current.slice(alias.length), releases[integration].version);
   }
   return next;
 }
@@ -135,14 +131,10 @@ async function refreshCredits(previous, next, files) {
   }
 }
 
-async function updateEditor() {
-  const manifest = await readJson(path.join(root, 'package.json'));
-  const releases = Object.fromEntries(await Promise.all([integration, ...languagePackages].map(async name => [name, await metadata(registryEntry(name, 'latest'))])));
-  const next = updateEditorPins(manifest, releases);
-  if (json(next) === json(manifest)) {
-    console.log(`Editor packages are current (CodinGame ${manifest.dependencies[integration]}).`);
-    return;
-  }
+async function stageEditor(manifest, getMetadata) {
+  const latest = await getMetadata(registryEntry(integration, 'latest'));
+  const next = updateEditorPins(manifest, { [integration]: latest });
+  if (json(next) === json(manifest)) return;
   const staged = await mkdtemp(path.join(os.tmpdir(), 'playground-editor-'));
   try {
     await writeFile(path.join(staged, 'package.json'), json(next));
@@ -151,17 +143,33 @@ async function updateEditor() {
     const files = new Map();
     const previous = await readJson(path.join(root, provenanceFile));
     const version = next.dependencies[integration];
-    const release = releases[integration].version === version ? releases[integration] : await metadata(registryEntry(integration, version));
+    const release = latest.version === version ? latest : await getMetadata(registryEntry(integration, version));
     const evidence = await editorEvidence(staged, release, previous, files);
     await refreshCredits(previous, evidence, files);
     files.set(provenanceFile, json(evidence));
     files.set('package.json', json(next));
     files.set('package-lock.json', await readFile(path.join(staged, 'package-lock.json')));
-    for (const [name, bytes] of files) await writeFile(path.join(root, name), bytes);
-    console.log(`Resolved editor dependencies and source notices for CodinGame ${evidence.integrationVersion}.`);
+    return { files, version };
   } finally {
     await rm(staged, { recursive: true, force: true });
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) await updateEditor();
+export async function updateEditor({ onFailure, getMetadata = metadata } = {}) {
+  const manifest = await readJson(path.join(root, 'package.json'));
+  let update;
+  try {
+    update = await stageEditor(manifest, getMetadata);
+  } catch (error) {
+    if (!onFailure) throw error;
+    return onFailure('CodinGame editor', error);
+  }
+  if (!update) {
+    console.log(`Editor packages are current (CodinGame ${manifest.dependencies[integration]}).`);
+    return;
+  }
+  for (const [name, bytes] of update.files) await writeFile(path.join(root, name), bytes);
+  console.log(`Resolved editor dependencies and source notices for CodinGame ${update.version}.`);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) await updateEditor({ onFailure: reportFailure });

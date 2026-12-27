@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -34,11 +34,11 @@ async function fixture(t) {
       assert.equal(options.redirect, 'error');
       return Response.json(releases);
     }
-    assert.equal(url, release('6.2.1').assets[0].browser_download_url);
+    assert.ok(['5.4.11', '6.2.1'].some(version => url === release(version).assets[0].browser_download_url));
     assert.equal(new Headers(options.headers).get('Authorization'), null);
     return new Response(zip);
   };
-  return { update: () => updateJoomla({ root, fetchImpl, token: 'test-token' }), file, releases, pins };
+  return { update: onFailure => updateJoomla({ root, fetchImpl, token: 'test-token', onFailure }), file, releases, pins };
 }
 
 test('stable rotation changes only the selected baseline/default and retains previous exact installs for legacy saves', async t => {
@@ -86,4 +86,38 @@ test('unsigned, ambiguous, changed or missing current releases cannot partially 
     await assert.rejects(update());
     assert.deepEqual(await readFile(file), before);
   }
+});
+
+test('a bad Joomla 5 installer is reported while Joomla 6 advances and remains current on retry', async t => {
+  const { update, file, releases, pins } = await fixture(t);
+  const invalid = release('5.4.11');
+  invalid.assets[0].digest = 'sha256:' + 'a'.repeat(64);
+  releases.push(invalid);
+  const failures = [];
+  const report = (label, error) => failures.push([label, error.message]);
+  assert.deepEqual(await update(report), ['6.2.1']);
+  assert.equal(failures.length, 1);
+  assert.equal(failures[0][0], 'Joomla 5');
+  assert.match(failures[0][1], /checksum/);
+  const updated = JSON.parse(await readFile(file, 'utf8'));
+  assert.deepEqual(updated.joomla[0], pins.joomla[0]);
+  assert.deepEqual(updated.retiredJoomla, [pins.joomla[1]]);
+  assert.equal(updated.joomla[1].version, '6.2.1');
+  assert.equal(updated.defaults.joomlaVersion, '6.2.1');
+  assert.deepEqual(await update(report), []);
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), updated);
+});
+
+test('a Joomla 6 cache failure preserves its pin and default without rolling back Joomla 5', async t => {
+  const { update, file, releases, pins } = await fixture(t);
+  releases.push(release('5.4.11'));
+  await mkdir(path.join(path.dirname(file), '.cache', 'Joomla_6.2.1.zip'), { recursive: true });
+  const failures = [];
+  assert.deepEqual(await update((label, error) => failures.push([label, error.code])), ['5.4.11']);
+  assert.deepEqual(failures, [['Joomla 6', 'EISDIR']]);
+  const updated = JSON.parse(await readFile(file, 'utf8'));
+  assert.equal(updated.joomla[0].version, '5.4.11');
+  assert.deepEqual(updated.joomla[1], pins.joomla[1]);
+  assert.deepEqual(updated.defaults, pins.defaults);
+  assert.deepEqual(updated.retiredJoomla, [pins.joomla[0]]);
 });

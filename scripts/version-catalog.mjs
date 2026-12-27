@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { unzipSync } from 'fflate';
-import { discoverDynamicCatalog } from '../src/dynamic-catalog.mjs';
+import { discoverDynamicCatalog, selectCurrentForwardVersions } from '../src/dynamic-catalog.mjs';
 
 const MAX_BYTES = 128 * 1024 * 1024;
 const USER_AGENT = 'Mozilla/5.0 (compatible; JoomEnginePlayground/1.0)';
@@ -183,7 +183,7 @@ async function retainPublishedNightly({ entry, catalog, catalogURL, fetchImpl, n
 }
 
 /** Publish only verified, automatically downloadable choices; a failed refresh never replaces the catalog. */
-export async function stageVersionCatalog({ assets, cache, pinnedJoomla = [], stagedJoomla = [], deployPackages = [],
+export async function stageVersionCatalog({ assets, cache, pinnedJoomla = [], stagedJoomla = [], pinnedJcb, deployPackages = [],
   discover = discoverDynamicCatalog, fetchImpl = fetch, now = Date.now,
   maxPackageBytes = MAX_BYTES, githubToken = '', previousCatalogURL, onNightlyWarning = console.warn }) {
   if (!Number.isSafeInteger(maxPackageBytes) || maxPackageBytes < 4 || maxPackageBytes > MAX_BYTES) throw new Error('Invalid catalog package limit.');
@@ -208,7 +208,15 @@ export async function stageVersionCatalog({ assets, cache, pinnedJoomla = [], st
     const attempts = (init.method || 'GET').toUpperCase() === 'GET' ? 3 : 1;
     for (let attempt = 1; attempt <= attempts; attempt++) {
       init.signal?.throwIfAborted();
-      const response = await upstreamFetch(url, init);
+      let response;
+      try {
+        response = await upstreamFetch(url, init);
+      } catch (error) {
+        if (error.name === 'TimeoutError' || /^(?:ENOTFOUND|EAI_AGAIN|ECONNRESET|ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET)$/.test(error.cause?.code)) {
+          throw new Error('Metadata connection unavailable', { cause: error });
+        }
+        throw error;
+      }
       if (attempt === attempts || ![502, 503, 504].includes(response.status)) return response;
       await response.body?.cancel().catch(() => {});
       await delay(500 * attempt, undefined, { signal: init.signal });
@@ -218,8 +226,46 @@ export async function stageVersionCatalog({ assets, cache, pinnedJoomla = [], st
   if (!Array.isArray(discovered?.joomla) || !Array.isArray(discovered.jcb) || !Array.isArray(discovered.errors)) throw new Error('Invalid discovered version catalog.');
   const nightlyFeedUnavailable = error => previousCatalogURL && error.code === 'NIGHTLY_FEED_UNAVAILABLE'
     && /^joomla-nightlies-\d+$/.test(error.source) && discovered.joomla.some(entry => entry.channel === 'stable');
-  const fatalErrors = discovered.errors.filter(error => !nightlyFeedUnavailable(error));
+  // Only a build with staged baseline archives may recover from a temporary
+  // metadata outage. Never substitute one JCB major for the other.
+  const warnings = [], fatalErrors = [], fallbackJcb = [];
+  // The two official feeds in discoverDynamicCatalog are ordered 5.x, 6.x.
+  const feeds = new Map([['jcb-updates-1', '5'], ['jcb-updates-2', '6']]);
+  const errors = [...discovered.errors];
+  for (const [source, major] of feeds) {
+    if (pinnedJcb?.has(major) && !errors.some(error => error.source === source)
+      && !discovered.jcb.some(entry => entry.channel === 'stable' && entry.version.startsWith(`${major}.`))) {
+      errors.push({ source, message: 'No usable stable release' });
+    }
+  }
+  for (const error of errors) {
+    if (nightlyFeedUnavailable(error)) {
+      warnings.push(`${error.message} Only nightlies confirmed by available feeds will be listed.`);
+      continue;
+    }
+    if (!pinnedJcb || !/^(?:HTTP (?:408|429|5\d\d)|Metadata connection unavailable|No usable stable release|Invalid XML metadata response\.)$/.test(error.message)) {
+      fatalErrors.push(error);
+      continue;
+    }
+    if (error.source === 'joomla-releases' && pinnedJoomla.length && pinnedJoomla.every(pin =>
+      /^[a-f0-9]{64}$/.test(pin.sha256) && stagedJoomla.some(item => item.sourceUrl === pin.url
+        && item.sha256 === pin.sha256 && item.url === `joomla/Joomla_${pin.version}.zip`))) {
+      warnings.push(`Joomla releases unavailable (${error.message}). Using the verified Joomla baselines.`);
+      continue;
+    }
+    const major = feeds.get(error.source);
+    const pin = major && pinnedJcb.get(major);
+    if (!pin || !/^\d+\.\d+\.\d+$/.test(pin.version) || !pin.version.startsWith(`${major}.`) || !/^[a-f0-9]{64}$/.test(pin.package.sha256)
+      || !deployPackages.some(item => item.sourceUrl === pin.package.url && item.sha256 === pin.package.sha256
+        && item.url === `packages/${pin.package.sha256}.zip`)) {
+      fatalErrors.push(error);
+      continue;
+    }
+    fallbackJcb.push({ ...pin.package, version: pin.version, label: `JCB ${pin.version}`, source: 'jcb-pin' });
+    warnings.push(`JCB ${major} updates unavailable (${error.message}). Using the verified JCB ${pin.version} package.`);
+  }
   if (fatalErrors.length) throw new Error(`Cannot publish an incomplete version catalog: ${fatalErrors.map(error => `${error.source}: ${error.message}`).join('; ')}`);
+  if (fallbackJcb.length) discovered.jcb = selectCurrentForwardVersions([...discovered.jcb, ...fallbackJcb], { allowedMajors: null });
   if (!discovered.joomla.length || !discovered.jcb.length) throw new Error('The version catalog must contain Joomla and JCB packages.');
   await mkdir(path.join(assets, 'packages'), { recursive: true });
   await mkdir(path.join(cache, 'packages'), { recursive: true });
@@ -229,7 +275,7 @@ export async function stageVersionCatalog({ assets, cache, pinnedJoomla = [], st
     (catalog.warnings ??= []).push(message);
     await onNightlyWarning(message);
   };
-  for (const error of discovered.errors) await warn(`${error.message} Only nightlies confirmed by available feeds will be listed.`);
+  for (const message of warnings) await warn(message);
 
   // Read the previous deployment only after an actual delivery outage. Multiple
   // affected channels in this build share the same catalog snapshot.
@@ -281,6 +327,9 @@ export async function stageVersionCatalog({ assets, cache, pinnedJoomla = [], st
       try {
         // Verify the exact already-staged file before referencing it, even when a valid cache also exists.
         if (pinnedJoomlaURL) bytes = await readFile(path.join(assets, pinnedJoomlaURL));
+        if (product === 'jcb' && pinned?.url === `packages/${entry.sha256}.zip`) {
+          bytes = await readFile(path.join(assets, pinned.url));
+        }
         let sha256;
         if (bytes) sha256 = verify(bytes, entry, maxPackageBytes);
         else {
