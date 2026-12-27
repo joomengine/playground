@@ -153,6 +153,14 @@ Checksums and source records provide integrity and provenance without freezing
 future release selection. The selected runtime must advertise mail capture
 version 1 in its verified manifest and initialized runtime.
 
+After a successful Pages smoke test, the workflow caches the published PHP
+release identity. If a later build on `main` cannot prepare the latest release,
+it can use that record to verify the complete previous release again, including
+every supported PHP minor, SDK and compiler identity. The build reports the
+fallback as a warning and runs the full validation suite. A missing or invalid
+fallback stops the build. Pull requests and standalone builds still require
+the latest release by default. The next build always tries the latest release first.
+
 GitHub Pages publishes the exact verified release artifact that passed the full
 Playground validation. A PHP runtime release becomes available to subsequent
 builds when it is published; publishing PHP does not itself deploy Playground.

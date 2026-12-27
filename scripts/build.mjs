@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { downloadVerified, extractTarGzip, hashFile, verifyBridgeBundle } from './assets.mjs';
 import { stageDeployCatalog } from './deploys.mjs';
 import { stageVersionCatalog } from './version-catalog.mjs';
+import { pinnedJcbPackages } from '../src/jcb-selection.mjs';
 import { phpRuntimeAssetPath } from './build-identity.mjs';
 import { stageCurl } from './curl.mjs';
 import { stageSodium } from './sodium.mjs';
@@ -220,8 +221,9 @@ try {
   }
   const deploys = await stageDeployCatalog({ root, staging, assets, cache, canonicalUrl, siteDirectory });
   console.log('Staging current and forward Joomla/JCB packages…');
+  const pinnedJcb = pinnedJcbPackages(JSON.parse(await readFile(path.join(root, 'deploys/jcb.json'), 'utf8')));
   const versionCatalog = await stageVersionCatalog({ assets, cache, pinnedJoomla: versions.joomla,
-    stagedJoomla: joomla, deployPackages: deploys.packages, githubToken: process.env.GITHUB_TOKEN,
+    stagedJoomla: joomla, pinnedJcb, deployPackages: deploys.packages, githubToken: process.env.GITHUB_TOKEN,
     previousCatalogURL: new URL('assets/version-catalog.json', canonicalUrl).href,
     onNightlyWarning: async message => {
       console.warn(process.env.GITHUB_ACTIONS ? `::warning::${message}` : message);

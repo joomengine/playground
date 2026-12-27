@@ -110,6 +110,29 @@ test('a failed latest resolution preserves the previously verified build selecti
   assert.equal(f.requests(), 2);
 });
 
+test('a main build can reuse only a reverified published PHP release and retries latest next time', async t => {
+  const f = await fixture(t);
+  const published = path.join(f.root, 'published.json');
+  const previous = await resolvePhpRuntime(f);
+  await writeFile(published, JSON.stringify(previous));
+  await rm(phpRuntimeSelectionPath(f.root));
+  const warnings = [];
+  const options = { ...f, published, onFallback: (name, error) => warnings.push(`${name} ${error.message}`) };
+  const outage = { ...options, fetchImpl: async () => new Response(null, { status: 503 }) };
+  assert.deepEqual(await resolvePhpRuntime(outage), previous);
+  assert.match(warnings[0], /PHP int64 3\.2\.1.*503/);
+  assert.equal((await loadPhpRuntime(f)).php[0].patchVersion, f.manifest.php.version);
+
+  const tampered = structuredClone(previous);
+  tampered.archives[0].manifestSha256 = '0'.repeat(64);
+  await writeFile(published, JSON.stringify(tampered));
+  await assert.rejects(resolvePhpRuntime(outage), /manifest changed/);
+  await writeFile(published, JSON.stringify({ ...previous, kind: 'candidate' }));
+  await assert.rejects(resolvePhpRuntime(outage), /Invalid resolved PHP release/);
+  assert.deepEqual(await resolvePhpRuntime(options), previous, 'A healthy latest release bypasses the fallback');
+  assert.equal(warnings.length, 1);
+});
+
 test('cached candidate or unclassified selections cannot bypass the published release policy', async t => {
   for (const kind of ['candidate', undefined]) {
     const f = await fixture(t);

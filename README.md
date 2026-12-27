@@ -139,7 +139,9 @@ Every new build, including pull-request validation, resolves the latest publishe
 stable JoomEngine int64 release once. New PHP runtime releases therefore flow into
 subsequent builds without updating a committed version or source hash. The selected
 release's manifests provide the exact PHP patch versions, matching extension
-headers and source provenance; all later steps use that same verified selection.
+headers and source provenance. All later steps use that same verified selection.
+If preparation fails on `main`, the build can reverify the complete PHP release
+recorded after a successful Pages smoke test. Without a verified release it stops.
 See the [runtime release policy](docs/mail-capture.md#runtime-release-policy).
 
 [versions.json](versions.json) defines the supported PHP lines and default
@@ -197,13 +199,27 @@ retain a complete site export when the exact old build must remain portable.
 
 A separate daily package refresh runs at 00:23 UTC. It resolves released inputs
 for the extension recipes, MariaDB bridge and native driver, Adminer, editor
-packages and npm tooling. When their recorded versions and checksums are current,
-the job succeeds without starting another build. Changes go to a temporary
+packages, Joomla 5 and 6, and npm tooling. Each resolver starts with the last
+successful changes. A failed or timed-out resolver leaves its files untouched.
+GitHub Actions reports the affected package in a warning and the run summary.
+If there are no verified changes, the job finishes without another build.
+
+Each Joomla major, extension feed and independent npm package can advance
+separately. JCB and JCB + MCP share the same JCB archive on Joomla 6. The
+editor suite and its notices also move together. If a combined npm lock update
+fails, the resolver retries individual changes against the accepted set.
+When a Joomla or JCB metadata service is temporarily unavailable, the build
+can use the corresponding staged baseline after verifying its archive again.
+
+The accepted changes go to a temporary
 branch and through the same native, browser and live JCB checks used for Pages.
 A successful candidate fast-forwards `main` and starts publication. If another
 commit reaches `main` during testing, the next refresh resolves the new base.
 A failed candidate remains available for investigation and the scheduled Pages
-build continues using the previously accepted pins.
+build continues using the previously accepted pins. A warning never waives
+installation, runtime, browser, integrity or publication checks. The next
+scheduled run retries the affected packages. To retry sooner, run **Refresh
+Playground packages** on `main` from Actions.
 
 Playground checks for a new published build on startup, when returning to the tab,
 and before launching. When a build changes, it refreshes this deployment’s cached

@@ -38,7 +38,7 @@ test('Patch Tester accepts one official package or legacy component and ignores 
   assert.throws(() => resolve({ ...pkg, digest: 'sha256:1234' }), /SHA-256/);
 });
 
-test('refresh updates both JCB recipes together, skips previews and keeps post-tag Service Directory fixes', async t => {
+async function fixture(t) {
   const root = await mkdtemp(path.join(tmpdir(), 'playground-extensions-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const directory = path.join(root, 'deploys');
@@ -56,9 +56,7 @@ test('refresh updates both JCB recipes together, skips previews and keeps post-t
   };
   for (const [id, value] of Object.entries(recipes)) await writeFile(path.join(directory, `${id}.json`), JSON.stringify(value));
   const recipe = async id => JSON.parse(await readFile(path.join(root, `deploys/${id}.json`), 'utf8'));
-  const originalService = await recipe('servicedirectory');
-  let downloads = 0;
-  let checksum = digest('sha512');
+  const state = { downloads: 0, checksum: digest('sha512') };
   const token = 'fixture-token';
   async function fetchImpl(value, init = {}) {
     const url = new URL(value);
@@ -70,7 +68,7 @@ test('refresh updates both JCB recipes together, skips previews and keeps post-t
       return Response.json(release(id, id === 'patchtester' ? '5.1.0' : '20.0.1'));
     }
     assert.equal(auth, null);
-    if (url.origin === 'https://github.com') { downloads++; return new Response(zip); }
+    if (url.origin === 'https://github.com') { state.downloads++; return new Response(zip); }
     assert.equal(url.origin, 'https://raw.githubusercontent.com');
     if (url.pathname.endsWith('pkg_servicedirectory.xml')) {
       const major = url.pathname.split('/')[3][0];
@@ -82,14 +80,20 @@ test('refresh updates both JCB recipes together, skips previews and keeps post-t
     const repository = service ? 'pkg-servicedirectory' : mcp ? 'mcp_package' : 'pkg-component-builder';
     const element = service ? 'pkg_servicedirectory' : mcp ? 'pkg_joomengine_mcp' : 'pkg_component_builder';
     const version = service && major === '5' ? '5.0.4' : `${major || '1'}.99.1`;
-    const records = [version, version + '-alpha2'].map(tag => `<update><element>${element}</element><version>${tag}</version><downloadurl>https://github.com/joomengine/${repository}/archive/refs/tags/v${tag}.zip</downloadurl><sha512>${checksum}</sha512></update>`);
+    const records = [version, version + '-alpha2'].map(tag => `<update><element>${element}</element><version>${tag}</version><downloadurl>https://github.com/joomengine/${repository}/archive/refs/tags/v${tag}.zip</downloadurl><sha512>${state.checksum}</sha512></update>`);
     return new Response(`<updates>${records.join('')}</updates>`);
   }
-  const options = { root, fetchImpl, token };
-  checksum = 'f'.repeat(128);
+  const retired = async () => JSON.parse(await readFile(path.join(root, 'versions.json'))).retiredJcb;
+  return { options: { root, fetchImpl, token }, recipe, recipes, state, retired, jcbPin };
+}
+
+test('refresh updates both JCB recipes together, skips previews and keeps post-tag Service Directory fixes', async t => {
+  const { options, recipe, recipes, state, retired, jcbPin } = await fixture(t);
+  state.checksum = 'f'.repeat(128);
   await assert.rejects(updateExtensions(options), /checksum/);
-  assert.deepEqual(await recipe('servicedirectory'), originalService);
-  checksum = digest('sha512');
+  for (const id of Object.keys(recipes)) assert.deepEqual(await recipe(id), recipes[id]);
+  assert.equal(await retired(), undefined);
+  state.checksum = digest('sha512');
   assert.deepEqual(await updateExtensions(options), ['jcb', 'jcb-mcp', 'patchtester', 'servicedirectory', 'weblinks']);
   assert.deepEqual((await recipe('patchtester')).configuration.extensions, [{
     url: 'https://github.com/joomla-extensions/patchtester/releases/download/5.1.0/pkg_patchtester_5.1.0.zip',
@@ -100,10 +104,87 @@ test('refresh updates both JCB recipes together, skips previews and keeps post-t
   assert.match(jcb.url, /\/v6\.99\.1\.zip$/);
   assert.equal(jcb.sha256, digest('sha256'));
   assert.equal(jcb.sha512, digest('sha512'));
-  assert.deepEqual((await recipe('servicedirectory')).variants['5'], originalService.variants['5']);
-  const retired = JSON.parse(await readFile(path.join(root, 'versions.json'))).retiredJcb;
-  assert.deepEqual(retired, ['5','6'].map(major => ({ version: `${major}.1.0`, package: jcbPin(major) })));
-  const count = downloads;
+  assert.deepEqual((await recipe('servicedirectory')).variants['5'], recipes.servicedirectory.variants['5']);
+  assert.deepEqual(await retired(), ['5','6'].map(major => ({ version: `${major}.1.0`, package: jcbPin(major) })));
+  const count = state.downloads;
   assert.deepEqual(await updateExtensions(options), []);
-  assert.equal(downloads, count, 'Unchanged package checksums require no new ZIP transfers.');
+  assert.equal(state.downloads, count, 'Unchanged package checksums require no new ZIP transfers.');
+});
+
+test('a bad release and a failed JCB download leave their pins intact while independent packages advance', async t => {
+  const { options, recipe, recipes, retired, jcbPin } = await fixture(t);
+  const failures = new Map();
+  const partial = {
+    ...options,
+    onFailure: (label, error) => failures.set(label, error.message),
+    fetchImpl(url, init) {
+      if (url.includes('/patchtester/')) return Response.json(release('patchtester', '5.1.0', 'unexpected.zip'));
+      if (url.includes('/pkg-component-builder/archive/refs/tags/v6.')) return new Response(Buffer.concat([zip, zip]));
+      return options.fetchImpl(url, init);
+    },
+  };
+  assert.deepEqual(await updateExtensions(partial), ['jcb', 'jcb-mcp', 'servicedirectory', 'weblinks']);
+  assert.equal(failures.size, 2);
+  assert.match(failures.get('patchtester'), /found 0/);
+  assert.match(failures.get('jcb-6'), /checksum/);
+  assert.deepEqual(await recipe('patchtester'), recipes.patchtester);
+  assert.deepEqual((await recipe('jcb')).variants['6'].extensions[0], jcbPin('6'));
+  const [jcb, mcp] = (await recipe('jcb-mcp')).variants['6'].extensions;
+  assert.deepEqual(jcb, jcbPin('6'));
+  assert.match(mcp.url, /v1\.99\.1\.zip$/);
+  assert.match((await recipe('jcb')).variants['5'].extensions[0].url, /v5\.99\.1\.zip$/);
+  assert.deepEqual(await retired(), [{ version: '5.1.0', package: jcbPin('5') }]);
+  failures.clear();
+  assert.deepEqual(await updateExtensions(partial), []);
+  assert.deepEqual([...failures.keys()].sort(), ['jcb-6', 'patchtester']);
+  assert.deepEqual(await updateExtensions(options), ['jcb', 'jcb-mcp', 'patchtester']);
+  assert.deepEqual(await retired(), ['5', '6'].map(major => ({ version: `${major}.1.0`, package: jcbPin(major) })));
+  assert.deepEqual(await updateExtensions(options), []);
+});
+
+test('a changed GitHub ZIP must match its advertised digest before the recipe advances', async t => {
+  const { options, recipe, recipes } = await fixture(t);
+  const failures = [];
+  const changed = await updateExtensions({
+    ...options,
+    onFailure: (label, error) => failures.push([label, error.message]),
+    fetchImpl(url, init) {
+      if (url.includes('/patchtester/releases/download/')) return new Response(Buffer.concat([zip, zip]));
+      return options.fetchImpl(url, init);
+    },
+  });
+  assert.deepEqual(changed, ['jcb', 'jcb-mcp', 'servicedirectory', 'weblinks']);
+  assert.equal(failures.length, 1);
+  assert.equal(failures[0][0], 'patchtester');
+  assert.match(failures[0][1], /sha256 checksum/);
+  assert.deepEqual(await recipe('patchtester'), recipes.patchtester);
+});
+
+test('conflicting history and unavailable feeds cannot affect a verified shared JCB update', async t => {
+  const { options, recipe, recipes, retired, jcbPin } = await fixture(t);
+  const conflict = { version: '5.1.0', package: { ...jcbPin('5'), sha256: '2'.repeat(64) } };
+  await writeFile(path.join(options.root, 'versions.json'), JSON.stringify({ retiredJcb: [conflict] }));
+  const failures = new Map();
+  await updateExtensions({
+    ...options,
+    onFailure: (label, error) => failures.set(label, error.message),
+    fetchImpl(url, init) {
+      if (url.includes('/mcp_package/') || url.includes('/Joomla-Service-Directory/refs/heads/5.x/')) {
+        return new Response(null, { status: 404 });
+      }
+      return options.fetchImpl(url, init);
+    },
+  });
+  assert.deepEqual([...failures.keys()].sort(), ['jcb-5', 'mcp', 'servicedirectory-5']);
+  assert.match(failures.get('jcb-5'), /Conflicting historical/);
+  const { variants } = await recipe('jcb');
+  assert.deepEqual(variants['5'].extensions[0], jcbPin('5'));
+  const [jcb, mcp] = (await recipe('jcb-mcp')).variants['6'].extensions;
+  assert.match(jcb.url, /v6\.99\.1\.zip$/);
+  assert.deepEqual(variants['6'].extensions[0], jcb);
+  assert.deepEqual(mcp, recipes['jcb-mcp'].variants['6'].extensions[1]);
+  assert.deepEqual(await retired(), [conflict, { version: '6.1.0', package: jcbPin('6') }]);
+  const service = await recipe('servicedirectory');
+  assert.deepEqual(service.variants['5'], recipes.servicedirectory.variants['5']);
+  assert.match(service.variants['6'].extensions[0].url, /v6\.99\.1\.zip$/);
 });

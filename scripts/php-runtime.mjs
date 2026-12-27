@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promise
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { downloadVerified, extractTarGzip, inventory, sha256 } from './assets.mjs';
+import { warnRetained } from './update-report.mjs';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
 const repository = 'joomengine/php-wasm-int64';
@@ -106,9 +107,7 @@ function validateSelection(selection, versions) {
   return selection;
 }
 
-/** Resolve once at the beginning of a build; all later stages consume this selection. */
-export async function resolvePhpRuntime({ root = projectRoot, versions, fetchImpl = fetch } = {}) {
-  versions ??= JSON.parse(await readFile(path.join(root, 'versions.json'), 'utf8'));
+async function latestRelease(root, versions, fetchImpl) {
   const minors = requireConfiguration(versions);
   const headers = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
   if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
@@ -132,7 +131,23 @@ export async function resolvePhpRuntime({ root = projectRoot, versions, fetchImp
     selection.archives.push({ ...archive, manifestSha256, php: manifest.php, fingerprint: manifest.fingerprint,
       upstream: manifest.upstream, emscripten: manifest.emscripten, abi: manifest.abi });
   }
-  validateSelection(selection, versions);
+  return validateSelection(selection, versions);
+}
+
+/** Never mix SDKs from different releases. Only Pages records a published fallback. */
+export async function resolvePhpRuntime({ root = projectRoot, versions, fetchImpl = fetch, published, onFallback = warnRetained } = {}) {
+  versions ??= JSON.parse(await readFile(path.join(root, 'versions.json'), 'utf8'));
+  let selection;
+  try {
+    selection = await latestRelease(root, versions, fetchImpl);
+  } catch (error) {
+    if (!published) throw error;
+    selection = validateSelection(JSON.parse(await readFile(published, 'utf8')), versions);
+    // Recheck every archived manifest, SDK and compiler against the published
+    // selection before replacing the current build's selection.
+    await verifySelection(root, versions, selection);
+    await onFallback(`PHP int64 ${selection.version}`, error);
+  }
   const filename = phpRuntimeSelectionPath(root);
   await mkdir(path.dirname(filename), { recursive: true });
   const temporary = `${filename}.${process.pid}.tmp`;
@@ -154,6 +169,10 @@ export async function loadPhpRuntime({ root = projectRoot, versions, minor } = {
     throw error;
   }
   if (minor && !selection.archives.some(archive => archive.minor === minor)) throw new Error(`Unsupported PHP ${minor}.`);
+  return verifySelection(root, versions, selection, minor);
+}
+
+async function verifySelection(root, versions, selection, minor) {
   const first = selection.archives[0];
   const php = [];
   for (const archive of selection.archives) {
@@ -186,6 +205,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (command !== 'resolve') {
     throw new Error('Usage: node scripts/php-runtime.mjs resolve');
   }
-  const selection = await resolvePhpRuntime();
+  const selection = await resolvePhpRuntime({ published: process.env.PLAYGROUND_PUBLISHED_PHP });
   console.log(`Prepared PHP int64 ${selection.version}: ${selection.archives.map(archive => archive.php.version).join(', ')}`);
 }

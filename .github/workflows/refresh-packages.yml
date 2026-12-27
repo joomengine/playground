@@ -27,7 +27,7 @@ jobs:
   resolve:
     if: (github.repository == 'joomengine/playground' || (vars.PLAYGROUND_FORK_PAGES != 'true' && vars.PLAYGROUND_FORK_PAGES != 'manual')) && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     outputs:
       changed: ${{ steps.patch.outputs.changed }}
     steps:
@@ -42,17 +42,34 @@ jobs:
       - name: Resolve released packages and verify their provenance
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          PLAYGROUND_PARTIAL_REFRESH: 'true'
         run: |
+          # Each resolver starts from the last successful index. A failed or
+          # interrupted process never contributes files to the candidate.
+          mkdir -p .cache
+          completed=0
           for package in mariadb adminer joomla extensions editor npm; do
-            node "scripts/update-${package}.mjs"
+            work=$(mktemp -d "$PWD/.cache/refresh-XXXXXXXX")
+            git checkout-index --all --prefix="$work/"
+            if (cd "$work" && timeout --kill-after=10s 6m node "scripts/update-${package}.mjs"); then
+              git --work-tree="$work" add -A
+              completed=$((completed + 1))
+            else
+              echo "::warning::Keeping previous $package pins after the resolver failed. See the resolver log."
+              echo "- **$package** failed. Kept its previous pins. See the resolver log." >> "$GITHUB_STEP_SUMMARY"
+            fi
+            rm -rf -- "$work"
           done
+          if (( completed == 0 )); then
+            echo "::error::No package resolver completed."
+            exit 1
+          fi
       - name: Collect the proposed changes
         id: patch
         run: |
-          git add -A
           if git diff --cached --quiet; then
             echo 'changed=false' >> "$GITHUB_OUTPUT"
-            echo 'All supported package pins are current.' >> "$GITHUB_STEP_SUMMARY"
+            echo 'No verified package changes to publish.' >> "$GITHUB_STEP_SUMMARY"
           else
             echo 'changed=true' >> "$GITHUB_OUTPUT"
             git diff --cached --stat >> "$GITHUB_STEP_SUMMARY"
