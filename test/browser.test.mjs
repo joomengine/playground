@@ -1568,6 +1568,7 @@ for (const name of browserNames) {
         for (const [language, direction] of [['af', 'ltr'], ['he', 'rtl'], ['en', 'ltr']]) {
           await page.locator('#interface-language').selectOption(language);
           await page.waitForFunction(({ language, direction }) => document.documentElement.lang === language && document.documentElement.dir === direction, { language, direction });
+          assert.ok(await page.locator('.interface-language > svg.je-icon[aria-hidden="true"]').isVisible());
           assert.match(await page.frameLocator('#site-frame').locator('html').getAttribute('lang'), /^en-GB$/i);
         }
         page.testStep = 'retain temporary files, SQL and credentials';
