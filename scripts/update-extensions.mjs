@@ -10,18 +10,21 @@ const raw = 'https://raw.githubusercontent.com/joomengine/';
 const stable = /^\d+\.\d+\.\d+$/;
 const compare = (left, right) => left.localeCompare(right, 'en', { numeric: true });
 const releasePackages = {
-  patchtester: version => `com_patchtester_${version}.zip`,
-  weblinks: version => `pkg-weblinks-${version}.zip`,
+  // Patch Tester 5.1.0 started bundling the component and console plugin in a package.
+  patchtester: version => [`pkg_patchtester_${version}.zip`, `com_patchtester_${version}.zip`],
+  weblinks: version => [`pkg-weblinks-${version}.zip`],
 };
 
 export function githubExtensionRelease(id, release) {
   const version = release.tag_name?.replace(/^v/, '');
   if (release.draft !== false || release.prerelease !== false || !stable.test(version)) throw new Error(`Invalid stable ${id} release`);
-  const name = releasePackages[id](version);
-  const url = `https://github.com/joomla-extensions/${id}/releases/download/${release.tag_name}/${name}`;
-  const assets = release.assets.filter(asset => asset.name === name && asset.browser_download_url === url);
-  if (assets.length !== 1 || !/^sha256:[a-f0-9]{64}$/.test(assets[0].digest)) throw new Error(`Missing checksummed ${id} release ZIP for ${version}`);
-  return { version, url, sha256: assets[0].digest.slice(7) };
+  const names = releasePackages[id](version);
+  const base = `https://github.com/joomla-extensions/${id}/releases/download/${release.tag_name}/`;
+  const assets = release.assets.filter(asset => names.includes(asset.name) && asset.browser_download_url === base + asset.name);
+  if (assets.length !== 1) throw new Error(`Expected one official ${id} release ZIP (${names.join(' or ')}), found ${assets.length}`);
+  const [asset] = assets;
+  if (!/^sha256:[a-f0-9]{64}$/.test(asset.digest)) throw new Error(`Missing or invalid SHA-256 digest for ${asset.name}`);
+  return { version, url: asset.browser_download_url, sha256: asset.digest.slice(7) };
 }
 
 export async function updateExtensions({ root = project, fetchImpl = fetch, token = process.env.GITHUB_TOKEN } = {}) {
