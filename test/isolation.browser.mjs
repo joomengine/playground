@@ -26,7 +26,8 @@ async function prepare(page, url, { simulateUnsupportedCredentialless = false } 
       Object.defineProperty(globalThis, 'crossOriginIsolated', { value: false });
     }
   });
-  await page.goto(url);
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  assert.ok(await page.locator('#fixture').isVisible(), 'The isolation fixture must be ready before bootstrap.');
   const attempts = [];
   for (let index = 0; index < 3; index++) {
     const result = await page.evaluate(async () => {
@@ -67,13 +68,15 @@ test(`${browserName}: headerless hosting, independent policies, owned workers, d
   const browser = await launchBrowser(server);
   const context = await browser.newContext();
   try {
-    const normal = await context.newPage(), compatible = await context.newPage();
+    const normal = await context.newPage();
     const direct = await context.request.get(new URL('__test__.html', server.url).href);
     assert.equal(direct.headers()['cross-origin-embedder-policy'], undefined, 'The host must not mask SW bootstrap failures.');
     const normalState = await prepare(normal, new URL('__test__.html', server.url).href);
     assert.equal(normalState.result.reloadRequired, false);
     // WebKit versions without credentialless support legitimately choose fallback.
     if (browserName === 'chromium') assert.equal(normalState.result.policy, 'credentialless');
+    // Open the second tab after the first has installed and activated the service worker.
+    const compatible = await context.newPage();
     const compatibleState = await prepare(compatible, new URL('__test__.html', server.url).href, { simulateUnsupportedCredentialless: true });
     assert.equal(compatibleState.result.policy, 'require-corp');
     assert.deepEqual(compatibleState.attempts.map(item => item.policy), ['credentialless', 'require-corp', 'require-corp']);
