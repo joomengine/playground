@@ -1,5 +1,4 @@
 import { createPeer } from './peer.mjs';
-import { DEFAULT_CAMERA_LAYOUT, readCameraLayout, sameCameraLayout } from './camera-layout.mjs';
 
 const randomHex = bytes => Array.from(crypto.getRandomValues(new Uint8Array(bytes)),
   byte => byte.toString(16).padStart(2, '0')).join('');
@@ -31,13 +30,13 @@ function openSession(presenting, { config, room, token, onState = () => {}, sign
       || (presenting && !globalThis.navigator?.mediaDevices?.getDisplayMedia)) throw failure('unsupported');
   const url = signalingURL(config.endpoint, room);
   const peers = new Map();
-  let stream, screen, cameraStream = null, cameraVisible = false;
-  let cameraLayout = DEFAULT_CAMERA_LAYOUT;
+  let stream, screen;
   const microphone = optionalDevice('microphone', { audio: true, video: false }, (peer, track) => peer.setMicrophone(track));
+  // Only the local overlay receives the raw camera stream.
   const camera = optionalDevice('camera', {
     audio: false,
     video: { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15, max: 15 } },
-  }, (peer, track) => peer.setCamera(track));
+  });
   let socket, timeout, heartbeat, iceServers, ready = false, closed = false;
   let resolve, reject;
   const started = new Promise((accept, decline) => { resolve = accept; reject = decline; });
@@ -52,8 +51,8 @@ function openSession(presenting, { config, room, token, onState = () => {}, sign
     if (closed) phase = error ? 'error' : 'ended';
     // Hide any on-screen invitation before the first offer, including during ICE setup.
     onState({ phase, viewers: presenting ? viewers : 0, participants: presenting ? peers.size : 0,
-      stream: stream ?? null, microphone: Boolean(microphone.track), camera: Boolean(camera.track),
-      cameraStream: presenting ? camera.stream : (cameraVisible ? cameraStream : null), cameraLayout, error });
+      stream: stream ?? null, error,
+      ...(presenting ? { microphone: Boolean(microphone.track), camera: Boolean(camera.track), cameraStream: camera.stream } : {}) });
   }
 
   function finish(code) {
@@ -66,11 +65,6 @@ function openSession(presenting, { config, room, token, onState = () => {}, sign
     if (screen) screen.onended = null;
     microphone.release();
     camera.release();
-    if (cameraStream) {
-      cameraStream.getVideoTracks()[0].onended = null;
-      stopTracks(cameraStream);
-      cameraStream = null;
-    }
     stopTracks(stream);
     stream = null;
     for (const peer of peers.values()) peer.close();
@@ -99,37 +93,17 @@ function openSession(presenting, { config, room, token, onState = () => {}, sign
     publish();
   }
 
-  function setCameraLayout(value) {
-    if (closed) return;
-    const layout = readCameraLayout(value, cameraLayout);
-    if (!layout || sameCameraLayout(layout, cameraLayout)) return;
-    cameraLayout = layout;
-    if (presenting) for (const peer of peers.values()) peer.setCameraLayout(layout);
-    publish();
-  }
-
   function attach(id) {
     if (peers.has(id)) return;
     try {
       peers.set(id, createPeer({
-        iceServers, screen, microphone: microphone.track, camera: camera.track, cameraLayout,
+        iceServers, screen, microphone: microphone.track,
         send: message => send(presenting ? { ...message, id } : message),
         onState: () => publish(),
         onFailure: () => removePeer(id, true),
-        onCameraLayout: setCameraLayout,
-        onCameraState(visible) {
-          cameraVisible = visible;
-          publish();
-        },
-        onTrack(track, isCamera) {
-          if (isCamera) {
-            cameraStream = new MediaStream();
-            cameraStream.addTrack(track);
-            track.onended = () => { cameraStream = null; publish(); };
-          } else {
-            if (track.kind === 'video') track.onended = stop;
-            stream.addTrack(track);
-          }
+        onTrack(track) {
+          if (track.kind === 'video') track.onended = stop;
+          stream.addTrack(track);
           publish();
         },
       }));
@@ -161,7 +135,7 @@ function openSession(presenting, { config, room, token, onState = () => {}, sign
       heartbeat = setInterval(() => {
         if (socket.readyState === WebSocket.OPEN) socket.send('ping');
       }, 30_000);
-      resolve({ room, token, stop, ...(presenting ? { setMicrophone: microphone.set, setCamera: camera.set, setCameraLayout } : {}) });
+      resolve({ room, token, stop, ...(presenting ? { setMicrophone: microphone.set, setCamera: camera.set } : {}) });
       publish();
       return;
     }
@@ -224,7 +198,7 @@ function openSession(presenting, { config, room, token, onState = () => {}, sign
         if (!track) return;
         release();
         publish();
-        await Promise.allSettled([...peers.values()].map(peer => replace(peer, null)));
+        if (replace) await Promise.allSettled([...peers.values()].map(peer => replace(peer, null)));
         return;
       }
       if (track) return;
@@ -236,8 +210,7 @@ function openSession(presenting, { config, room, token, onState = () => {}, sign
           stopTracks(source);
           throw failure(name);
         }
-        // Reuse the original capture for self-view. Only the selected track
-        // belongs in the preview, even if a device returns extra tracks.
+        // Keep only the requested track, even if the device returns extras.
         for (const other of source.getTracks()) {
           if (other === selected) continue;
           other.stop();
@@ -246,7 +219,7 @@ function openSession(presenting, { config, room, token, onState = () => {}, sign
         deviceStream = source;
         track = selected;
         track.onended = () => { void set(false); };
-        await Promise.all([...peers.values()].map(peer => replace(peer, selected)));
+        if (replace) await Promise.all([...peers.values()].map(peer => replace(peer, selected)));
         if (!closed && current === request) publish();
       } catch {
         if (closed || current !== request) return;

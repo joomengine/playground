@@ -1,7 +1,6 @@
 import { loadLiveConfiguration } from '../live-config.mjs';
 import { t } from '../i18n.mjs';
 import { mountCameraControls } from './camera-controls.mjs';
-import { createCameraPreview } from './camera-preview.mjs';
 import { startPresentation } from './session.mjs';
 import { messageKey, viewerLink } from './invitation.mjs';
 
@@ -14,11 +13,8 @@ export async function mountPresenter({ baseURL, openDialog }) {
   const open = () => openDialog('live-dialog');
   let controller, handle, state, notice, folded = false;
   const collapse = el('collapse');
-  const cameraControls = mountCameraControls({
-    onChange: layout => handle?.setCameraLayout(layout),
-    onInteract: () => { if (dialog.open && handle) dialog.close(); },
-  });
-  const cameraPreview = createCameraPreview(cameraControls.attachPreview);
+  const cameraControls = mountCameraControls();
+  const cameraVideo = el('camera-preview');
   const camera = { name: 'camera', button: 'camera-toggle', method: 'setCamera', error: 'live.cameraError' };
   const devices = [
     { name: 'microphone', button: 'mute', method: 'setMicrophone', error: 'live.micError' },
@@ -38,12 +34,26 @@ export async function mountPresenter({ baseURL, openDialog }) {
     collapse.dataset.i18nTitle = collapse.dataset.i18nAriaLabel = key;
     collapse.title = t(key);
     collapse.setAttribute('aria-label', collapse.title);
-    const available = Boolean(handle && state?.camera);
-    cameraControls.update(available, state?.cameraLayout);
-    if (available) cameraPreview.update(state.cameraStream, state.cameraLayout);
-    else if (!handle || !camera.busy) cameraPreview.close();
-    el('preview-error').hidden = !available || !cameraPreview.blocked;
+    const stream = handle ? state.cameraStream : null;
+    if (stream !== cameraVideo.srcObject) {
+      cameraVideo.srcObject = stream;
+      if (stream) {
+        cameraVideo.muted = true;
+        cameraVideo.play().catch(() => {
+          if (cameraVideo.srcObject === stream) cameraUnavailable();
+        });
+      }
+    }
+    cameraControls.update(Boolean(stream), Boolean(handle));
+    el('preview-error').hidden = dialog.open || notice !== camera.error;
   }
+
+  function cameraUnavailable() {
+    if (!handle || !state?.camera) return;
+    notice = camera.error;
+    void handle.setCamera(false);
+  }
+  cameraVideo.addEventListener('error', cameraUnavailable);
 
   function render() {
     const pending = Boolean(controller && !handle);
@@ -63,8 +73,8 @@ export async function mountPresenter({ baseURL, openDialog }) {
       el(name).disabled = el(button).disabled = busy || !navigator.mediaDevices?.getUserMedia;
     }
     renderControls();
-    // The setup dialog previews the shared screen only until guests arrive.
-    const source = handle && !state?.participants && dialog.open ? state?.stream : null;
+    // Never reflect the inline camera back into the shared picture.
+    const source = handle && !state?.participants && !state?.camera && dialog.open ? state?.stream : null;
     if (preview.srcObject !== source) preview.srcObject = source;
     preview.hidden = !source;
     if (state?.participants || !handle) clearLink();
@@ -115,16 +125,13 @@ export async function mountPresenter({ baseURL, openDialog }) {
     const enabling = !state[device.name];
     render();
     try {
-      // Opening a floating window can run pending promise callbacks in Firefox.
-      // Attach the permission handler first, still within this click's activation.
-      if (device === camera && enabling) queueMicrotask(() => {
-        if (handle === session) void cameraPreview.open().then(renderControls);
-      });
       await session[device.method](enabling);
+      // Give the presenter immediate access to the camera on the page.
+      if (handle === session && device === camera && enabling && state.camera && dialog.open) dialog.close();
     } catch {
       if (handle === session) {
         notice = device.error;
-        if (!dialog.open) open();
+        if (device !== camera && !dialog.open) open();
       }
     } finally {
       if (handle === session) { device.busy = false; render(); }

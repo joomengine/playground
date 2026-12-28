@@ -1,16 +1,12 @@
-import { DEFAULT_CAMERA_LAYOUT, sameCameraGeometry, sameCameraSettings } from './camera-layout.mjs';
+// Screen first, then the optional microphone. The camera appears inside the
+// captured page, so sending it separately would duplicate it for every viewer.
+const playbackKinds = ['video', 'audio'];
 
-/**
- * Each viewer has a single connection. Only the presenter offers, once.
- * Reserve the microphone and camera slots so toggles need no second SDP.
- * Their order in the offer is stable, even when track events arrive out of order.
- */
-export function createPeer({ iceServers, screen, microphone, camera, cameraLayout = DEFAULT_CAMERA_LAYOUT,
-  send, onTrack, onCameraState, onCameraLayout, onState, onFailure }) {
+/** Each viewer has a single connection. Only the presenter offers, once. */
+export function createPeer({ iceServers, screen, microphone, send, onTrack, onState, onFailure }) {
   const pc = new RTCPeerConnection({ iceServers });
   const pendingIce = [];
-  let audio, webcam, indicator, closed = false, deadline, queue = Promise.resolve();
-  let announcedVisible, announcedLayout = DEFAULT_CAMERA_LAYOUT;
+  let audio, closed = false, deadline, queue = Promise.resolve();
 
   function waitForConnection(ms) {
     clearTimeout(deadline);
@@ -22,7 +18,6 @@ export function createPeer({ iceServers, screen, microphone, camera, cameraLayou
     closed = true;
     clearTimeout(deadline);
     pc.onicecandidate = pc.onconnectionstatechange = pc.ontrack = pc.ondatachannel = null;
-    if (indicator) indicator.onopen = indicator.onmessage = indicator.onclose = null;
     pc.close();
   }
 
@@ -40,11 +35,12 @@ export function createPeer({ iceServers, screen, microphone, camera, cameraLayou
     if (!closed && candidate?.candidate) send({ type: 'ice', candidate: candidate.toJSON() });
   };
   pc.ontrack = ({ track, transceiver }) => {
-    if (closed || screen) { track.stop(); return; }
-    onTrack(track, track.kind === 'video' && pc.getTransceivers().indexOf(transceiver) === 2);
+    // Track events can arrive in any order, including the legacy webcam slot.
+    const index = pc.getTransceivers().indexOf(transceiver);
+    if (closed || screen || playbackKinds[index] !== track.kind) { track.stop(); return; }
+    onTrack(track);
   };
-  // Reject remotely opened channels. The sole, pre-negotiated indicator below
-  // carries presenter-to-viewer camera state only. Viewers cannot issue commands.
+  // No peer commands or camera settings are accepted over data channels.
   pc.ondatachannel = ({ channel }) => channel.close();
   waitForConnection(45_000);
 
@@ -71,7 +67,9 @@ export function createPeer({ iceServers, screen, microphone, camera, cameraLayou
     await pc.setRemoteDescription({ type, sdp });
     if (closed) return;
     if (!screen) {
-      for (const transceiver of pc.getTransceivers()) transceiver.direction = 'recvonly';
+      for (const [index, transceiver] of pc.getTransceivers().entries()) {
+        transceiver.direction = playbackKinds[index] === transceiver.receiver.track.kind ? 'recvonly' : 'inactive';
+      }
       await describe();
     }
     for (const item of pendingIce.splice(0)) await addCandidate(item);
@@ -83,53 +81,11 @@ export function createPeer({ iceServers, screen, microphone, camera, cameraLayou
       .catch(() => { if (!closed) onFailure(); });
   }
 
-  // Send the latest layout before 'on' on this ordered channel. A late join
-  // or re-enable must never flash an old position. Separate settings keep
-  // geometry compatible with older viewers and each message below 128 bytes.
-  function announceCamera() {
-    if (closed || indicator.readyState !== 'open') return;
-    const visible = camera?.readyState === 'live' && webcam.track === camera;
-    try {
-      if (visible) {
-        const { shape, size, x, y, opacity, allowViewerAdjustments } = cameraLayout;
-        if (!sameCameraGeometry(cameraLayout, announcedLayout)) {
-          indicator.send(JSON.stringify({ shape, size, x, y }));
-        }
-        if (!sameCameraSettings(cameraLayout, announcedLayout)) {
-          indicator.send(JSON.stringify({ opacity, allowViewerAdjustments }));
-        }
-        announcedLayout = cameraLayout;
-      }
-      if (announcedVisible !== visible) {
-        indicator.send(visible ? 'on' : 'off');
-        announcedVisible = visible;
-      }
-    } catch {
-      // If one peer loses the indicator, hide its inset without disrupting
-      // screen sharing, audio or the other viewers.
-      indicator.close();
-    }
-  }
-
   try {
     if (screen) {
       pc.addTransceiver(screen, { direction: 'sendonly' });
       audio = pc.addTransceiver(microphone || 'audio', { direction: 'sendonly' }).sender;
-      webcam = pc.addTransceiver(camera || 'video', { direction: 'sendonly' }).sender;
-    }
-    indicator = pc.createDataChannel('camera', { negotiated: true, id: 0 });
-    if (screen) {
-      indicator.onopen = announceCamera;
       enqueue(describe);
-    } else {
-      indicator.onclose = () => onCameraState(false);
-      indicator.onmessage = ({ data }) => {
-        if (closed || typeof data !== 'string' || data.length > 128) return;
-        if (data === 'on' || data === 'off') return onCameraState(data === 'on');
-        let layout;
-        try { layout = JSON.parse(data); } catch { return; }
-        onCameraLayout(layout);
-      };
     }
   } catch (error) { close(); throw error; }
   return {
@@ -139,20 +95,6 @@ export function createPeer({ iceServers, screen, microphone, camera, cameraLayou
     async setMicrophone(track) {
       try { await audio.replaceTrack(track); }
       catch (error) { if (!closed) throw error; }
-    },
-    async setCamera(track) {
-      camera = track;
-      // Detaching the sender does not end the receiver track. Clear its last
-      // frame immediately, even if replaceTrack stalls or a prior call resolves.
-      if (!track) announceCamera();
-      try {
-        await webcam.replaceTrack(track);
-        if (track && track === camera) announceCamera();
-      } catch (error) { if (!closed) throw error; }
-    },
-    setCameraLayout(layout) {
-      cameraLayout = layout;
-      announceCamera();
     },
   };
 }

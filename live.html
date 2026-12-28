@@ -7,7 +7,6 @@
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex,nofollow">
   <title>Live presentation</title>
-  <link rel="stylesheet" href="./src/live/camera-controls.css">
   <link rel="stylesheet" href="./src/live/viewer.css">
   <script type="module" src="./src/live/viewer.mjs"></script>
 </head>
@@ -27,12 +26,6 @@
   </header>
   <main>
     <video id="picture" autoplay muted playsinline hidden controls controlslist="nodownload noplaybackrate noremoteplayback" data-i18n-aria-label="live.title"></video>
-    <button type="button" id="camera-frame" data-i18n-aria-label="live.camera" hidden disabled>
-      <video id="camera" autoplay muted playsinline disablepictureinpicture data-i18n-aria-label="live.camera"></video>
-    </button>
-    <div id="camera-placement" hidden>
-      <p id="camera-hint" data-i18n="live.positionCamera">Drag the camera or use the arrow keys to position it.</p>
-    </div>
     <section id="notice">
       <p id="status" role="status" aria-live="polite" data-i18n="live.connecting">Connecting…</p>
       <button id="retry" type="button" data-i18n="action.retry" hidden>Try again</button>
