@@ -7,7 +7,6 @@ const config = { endpoint: 'https://signal.example', iceServers: null };
 const invite = { room: 'a'.repeat(32), token: 'b'.repeat(64) };
 const iceServers = [{ urls: 'stun:example.test' }];
 const candidate = { candidate: 'candidate:1', sdpMid: '0' };
-const locked = { opacity: 100, allowViewerAdjustments: false };
 
 class Track {
   constructor(kind) { this.kind = kind; this.readyState = 'live'; }
@@ -46,6 +45,7 @@ function browser(t) {
   }
   class Peer {
     slots = [];
+    offeredKinds = ['video', 'audio'];
     candidates = [];
     constructor(options) { this.options = options; peers.push(this); }
     addTransceiver(source, { direction }) {
@@ -55,13 +55,6 @@ function browser(t) {
       return slot;
     }
     getTransceivers() { return this.slots; }
-    createDataChannel(label, options) {
-      this.indicator = { label, options, readyState: 'connecting', sent: [],
-        send(data) { this.sent.push(data); },
-        close() { this.readyState = 'closed'; this.onclose?.(); },
-        open() { this.readyState = 'open'; this.onopen?.(); } };
-      return this.indicator;
-    }
     async setLocalDescription() {
       this.localDescription = { type: this.remoteDescription ? 'answer' : 'offer', sdp: 'local' };
     }
@@ -69,7 +62,7 @@ function browser(t) {
       await flush();
       this.remoteDescription = desc;
       if (desc.type === 'offer') {
-        for (const kind of ['video', 'audio', 'video']) {
+        for (const kind of this.offeredKinds) {
           const slot = this.addTransceiver(kind, { direction: 'sendrecv' });
           slot.receiver = { track: new Track(kind) };
         }
@@ -123,10 +116,9 @@ test('one send-only connection per viewer, with late microphone opt-in, device r
   assert.deepEqual(ws.sent.slice(1), ['a', 'b'].map(id => ({ type: 'offer', id, sdp: 'local' })));
   for (const peer of peers) {
     assert.deepEqual(peer.options.iceServers, iceServers);
-    assert.deepEqual(peer.slots.map(slot => slot.direction), ['sendonly', 'sendonly', 'sendonly']);
+    assert.deepEqual(peer.slots.map(slot => slot.direction), ['sendonly', 'sendonly']);
     assert.equal(peer.slots[0].sender.track, screen);
     assert.equal(peer.slots[1].sender.track, null);
-    assert.equal(peer.slots[2].sender.track, null);
     peer.state('connected');
   }
   assert.equal(state().phase, 'live');
@@ -181,31 +173,42 @@ test('viewer answers receive-only, buffers early candidates and never requests l
   const [peer] = peers;
   assert.deepEqual(peer.candidates, [candidate]);
   assert.deepEqual(ws.sent[1], { type: 'answer', sdp: 'local' });
-  assert.deepEqual(peer.slots.map(slot => slot.direction), ['recvonly', 'recvonly', 'recvonly']);
+  assert.deepEqual(peer.slots.map(slot => slot.direction), ['recvonly', 'recvonly']);
   peer.state('connected');
   const stream = state().stream;
   assert.equal(state().phase, 'live');
   assert.equal(stream.getTracks().length, 2);
   assert.deepEqual(stream.getVideoTracks(), [peer.slots[0].receiver.track]);
-  const camera = peer.slots[2].receiver.track;
-  assert.equal(state().cameraStream, null);
-  peer.indicator.onmessage({ data: 'on' });
-  assert.deepEqual(state().cameraStream.getTracks(), [camera]);
-  peer.indicator.onmessage({ data: 'off' });
-  assert.equal(state().cameraStream, null);
-  assert.equal(camera.readyState, 'live');
-  peer.indicator.onmessage({ data: 'other' });
-  assert.equal(state().cameraStream, null);
-  peer.indicator.onmessage({ data: 'on' });
-  camera.end();
-  assert.equal(state().cameraStream, null);
-  assert.equal(state().phase, 'live');
+  assert.deepEqual(stream.getAudioTracks(), [peer.slots[1].receiver.track]);
+  assert.equal(state().cameraStream, undefined);
   assert.deepEqual([...displays, ...microphones], []);
   ws.message({ type: 'error', code: 'ended' });
   assert.equal(state().phase, 'ended');
   assert.ok(stream.getTracks().every(track => track.readyState === 'ended'));
   assert.equal(peer.connectionState, 'closed');
   assert.equal(ws.sent.length, 2);
+});
+
+test('unexpected webcam tracks and remote channels never reach the viewer', async t => {
+  const { options, sockets, peers, state } = browser(t);
+  const opening = watchPresentation({ ...options, ...invite });
+  const [ws] = sockets;
+  ws.ready('viewer');
+  const view = await opening;
+  const [peer] = peers;
+  // An older presenter may still offer a dedicated webcam before we receive the display event.
+  peer.offeredKinds.push('video');
+  ws.message({ type: 'offer', sdp: 'legacy' });
+  await flush(); await flush();
+  peer.state('connected');
+  assert.deepEqual(peer.slots.map(slot => slot.direction), ['recvonly', 'recvonly', 'inactive']);
+  assert.equal(peer.slots[2].receiver.track.readyState, 'ended');
+  assert.deepEqual(state().stream.getVideoTracks(), [peer.slots[0].receiver.track]);
+  const channel = { close() { this.closed = true; } };
+  peer.ondatachannel({ channel });
+  assert.equal(channel.closed, true);
+  assert.equal(state().phase, 'live');
+  view.stop();
 });
 
 test('rejected ICE candidates do not discard other routes before or after connection', async t => {
@@ -351,7 +354,7 @@ test('an idle room keeps its socket open with Worker pings until stopped', async
   assert.deepEqual(ws.sent.slice(1), ['ping', { type: 'end' }]);
 });
 
-test('presenter preview reuses the outgoing camera before and after viewers join', async t => {
+test('the presenter camera stays local through viewer joins and camera restarts', async t => {
   const { options, devices, sockets, peers, state, screen } = browser(t);
   const opening = startPresentation(options);
   await flush();
@@ -372,26 +375,25 @@ test('presenter preview reuses the outgoing camera before and after viewers join
   assert.deepEqual(source.getTracks(), [video]);
   assert.equal(audio.readyState, 'ended');
   assert.deepEqual(state().stream.getTracks(), [screen]);
-  const layout = { shape: 'square', size: 'large', x: 0.25, y: 0 };
-  host.setCameraLayout(layout);
+  assert.equal(host.setCameraLayout, undefined);
   ws.message({ type: 'joined', id: 'guest' });
   peers[0].state('connected');
   await host.setCamera(true);
   assert.equal(captures.length, 1);
   assert.equal(state().cameraStream, source);
-  assert.equal(peers[0].slots[2].sender.track, video);
+  assert.deepEqual(peers[0].slots.map(slot => slot.sender.track), [screen, null]);
   await host.setCamera(false);
   assert.equal(state().cameraStream, null);
   assert.equal(video.readyState, 'ended');
   await host.setCamera(true);
   assert.equal(state().cameraStream, captures[1].source);
-  assert.deepEqual(state().cameraLayout, { ...layout, ...locked });
+  assert.deepEqual(peers[0].slots.map(slot => slot.sender.track), [screen, null]);
   host.stop();
   assert.equal(state().cameraStream, null);
   assert.equal(captures[1].video.readyState, 'ended');
 });
 
-test('camera is independent of narration, follows late joins and releases on unplug or stop', async t => {
+test('only screen and narration reach existing and late viewers when the camera is active', async t => {
   const { options, devices, sockets, peers, screen, state } = browser(t);
   const opening = startPresentation(options);
   await flush();
@@ -401,9 +403,6 @@ test('camera is independent of narration, follows late joins and releases on unp
   ws.message({ type: 'joined', id: 'a' });
   const [first] = peers;
   first.state('connected');
-  first.indicator.open();
-  assert.deepEqual(first.indicator.sent, ['off']);
-  assert.equal(first.indicator.onmessage, undefined);
   await host.setMicrophone(true);
   const mic = first.slots[1].sender.track;
   let camera;
@@ -415,22 +414,15 @@ test('camera is independent of narration, follows late joins and releases on unp
   };
   await host.setCamera(true);
   assert.equal(state().camera, true);
-  assert.deepEqual(first.indicator.sent, ['off', 'on']);
+  assert.equal(state().cameraStream.getVideoTracks()[0], camera);
   ws.message({ type: 'joined', id: 'b' });
-  peers[1].indicator.open();
-  assert.deepEqual(peers[1].indicator.sent, ['on']);
-  for (const peer of peers) assert.equal(peer.slots[2].sender.track, camera);
+  for (const peer of peers) assert.deepEqual(peer.slots.map(slot => slot.sender.track), [screen, mic]);
   camera.end();
   await flush();
   assert.equal(state().camera, false);
   assert.equal(state().cameraStream, null);
   assert.equal(state().microphone, true);
-  for (const peer of peers) {
-    assert.equal(peer.indicator.sent.at(-1), 'off');
-    assert.equal(peer.slots[0].sender.track, screen);
-    assert.equal(peer.slots[1].sender.track, mic);
-    assert.equal(peer.slots[2].sender.track, null);
-  }
+  for (const peer of peers) assert.deepEqual(peer.slots.map(slot => slot.sender.track), [screen, mic]);
   assert.equal(ws.sent.filter(message => message.type === 'offer').length, 2);
   await host.setCamera(true);
   await host.setMicrophone(false);
@@ -454,11 +446,10 @@ test('camera failures and cancelled requests cannot stop the screen or leak a de
   devices.getUserMedia = async () => { throw new Error('denied'); };
   await assert.rejects(host.setCamera(true), { code: 'camera' });
   assert.equal(state().cameraStream, null);
-  const camera = new Track('video');
-  devices.getUserMedia = async () => new Stream(camera);
-  peers[0].slots[2].sender.replaceTrack = async () => { throw new Error('replacement failed'); };
+  const unexpected = new Track('audio');
+  devices.getUserMedia = async () => new Stream(unexpected);
   await assert.rejects(host.setCamera(true), { code: 'camera' });
-  assert.equal(camera.readyState, 'ended');
+  assert.equal(unexpected.readyState, 'ended');
   assert.equal(state().camera, false);
   assert.equal(state().cameraStream, null);
   assert.equal(state().phase, 'live');
@@ -476,185 +467,49 @@ test('camera failures and cancelled requests cannot stop the screen or leak a de
   }
 });
 
-test('camera layout precedes visibility, tracks live changes and reaches late viewers without renegotiation', async t => {
-  const { options, devices, sockets, peers, state } = browser(t);
-  devices.getUserMedia = async () => new Stream(new Track('video'));
-  const opening = startPresentation(options);
-  await flush();
-  const [ws] = sockets;
-  ws.ready();
-  const host = await opening;
-  const initial = { shape: 'round', size: 'medium', x: 1, y: 1 };
-  const moved = { shape: 'square', size: 'small', x: 0.375, y: 0 };
-  const resized = { ...moved, size: 'large' };
-  assert.deepEqual(state().cameraLayout, { ...initial, ...locked });
-  ws.message({ type: 'joined', id: 'a' });
-  const first = peers[0].indicator;
-  first.open();
-  host.setCameraLayout(moved);
-  assert.deepEqual(first.sent, ['off']);
-  await host.setCamera(true);
-  assert.deepEqual(first.sent, ['off', JSON.stringify(moved), 'on']);
-  ws.message({ type: 'joined', id: 'b' });
-  host.setCameraLayout(resized);
-  host.setCameraLayout({ ...resized });
-  host.setCameraLayout({ ...resized, x: 2 });
-  assert.deepEqual(first.sent.slice(3), [JSON.stringify(resized)]);
-  assert.deepEqual(state().cameraLayout, { ...resized, ...locked });
-  const second = peers[1].indicator;
-  second.open();
-  assert.deepEqual(second.sent, [JSON.stringify(resized), 'on']);
-  await host.setCamera(false);
-  host.setCameraLayout(initial);
-  await host.setCamera(true);
-  for (const peer of peers) {
-    assert.deepEqual(peer.indicator.sent.slice(-3), ['off', JSON.stringify(initial), 'on']);
-    assert.equal(peer.indicator.onmessage, undefined);
-  }
-  assert.deepEqual(ws.sent.map(message => message.type), ['create', 'offer', 'offer']);
-  first.send = () => { throw new Error('indicator unavailable'); };
-  host.setCameraLayout(moved);
-  assert.equal(first.readyState, 'closed');
-  assert.equal(second.sent.at(-1), JSON.stringify(moved));
-  assert.equal(state().camera, true);
-  host.stop();
-  host.setCameraLayout(resized);
-  assert.deepEqual(state().cameraLayout, { ...moved, ...locked });
-});
-
-test('only the presenter sends opacity and viewer permission, before visibility and without new media', async t => {
-  const { options, devices, sockets, peers, state } = browser(t);
-  devices.getUserMedia = async () => new Stream(new Track('video'));
-  const opening = startPresentation(options);
-  await flush();
-  const [ws] = sockets;
-  ws.ready();
-  const host = await opening;
-  await host.setCamera(true);
-  const geometry = { shape: 'square', size: 'medium', x: 1 / 3, y: 1 / 7 };
-  const custom = { opacity: 65, allowViewerAdjustments: true };
-  host.setCameraLayout({ ...geometry, ...custom });
-  ws.message({ type: 'joined', id: 'a' });
-  const first = peers[0].indicator;
-  first.open();
-  assert.deepEqual(first.sent, [JSON.stringify(geometry), JSON.stringify(custom), 'on']);
-  assert.ok(first.sent.every(data => data.length <= 128));
-  const faded = { ...custom, opacity: 10 };
-  host.setCameraLayout({ ...geometry, ...faded });
-  host.setCameraLayout({ ...geometry, ...faded });
-  host.setCameraLayout({ ...geometry, ...faded, opacity: 0 });
-  host.setCameraLayout({ ...geometry, ...faded, allowViewerAdjustments: 'false' });
-  assert.deepEqual(first.sent.slice(3), [JSON.stringify(faded)]);
-  ws.message({ type: 'joined', id: 'b' });
-  const second = peers[1].indicator;
-  second.open();
-  assert.deepEqual(second.sent, [JSON.stringify(geometry), JSON.stringify(faded), 'on']);
-  const revoked = { ...faded, allowViewerAdjustments: false };
-  host.setCameraLayout({ ...geometry, ...revoked });
-  for (const peer of peers) {
-    assert.equal(peer.indicator.sent.at(-1), JSON.stringify(revoked));
-    assert.equal(peer.indicator.onmessage, undefined);
-    assert.equal(peer.slots[2].sender.track, state().cameraStream.getVideoTracks()[0]);
-  }
-  await host.setCamera(false);
-  host.setCameraLayout({ ...geometry, ...locked });
-  await host.setCamera(true);
-  for (const peer of peers) assert.deepEqual(peer.indicator.sent.slice(-3), ['off', JSON.stringify(locked), 'on']);
-  assert.deepEqual(ws.sent.map(message => message.type), ['create', 'offer', 'offer']);
-});
-
-test('a delayed camera attachment cannot restore an inset switched off during replacement', async t => {
-  const { options, devices, sockets, peers, state } = browser(t);
-  devices.getUserMedia = async () => new Stream(new Track('video'));
+test('a delayed camera permission cannot replace a newer active preview', async t => {
+  const { options, devices, sockets, peers, state, screen } = browser(t);
   const opening = startPresentation(options);
   await flush();
   const [ws] = sockets;
   ws.ready();
   const host = await opening;
   ws.message({ type: 'joined', id: 'a' });
-  const [peer] = peers;
-  peer.indicator.open();
-  const pending = Promise.withResolvers();
-  peer.slots[2].sender.replaceTrack = async function (track) {
-    if (track) await pending.promise;
-    this.track = track;
-  };
-  const starting = host.setCamera(true);
-  await flush();
+  const picker = Promise.withResolvers();
+  devices.getUserMedia = () => picker.promise;
+  const pending = host.setCamera(true);
   await host.setCamera(false);
-  pending.resolve();
-  await starting;
-  host.setCameraLayout({ shape: 'square', size: 'medium', x: 0, y: 1 });
-  assert.equal(state().camera, false);
-  assert.deepEqual(peer.indicator.sent, ['off']);
+  const current = new Track('video'), late = new Track('video');
+  devices.getUserMedia = async () => new Stream(current);
+  await host.setCamera(true);
+  picker.resolve(new Stream(late));
+  await pending;
+  assert.equal(late.readyState, 'ended');
+  assert.equal(current.readyState, 'live');
+  assert.equal(state().cameraStream.getVideoTracks()[0], current);
+  assert.deepEqual(peers[0].slots.map(slot => slot.sender.track), [screen, null]);
+  screen.end();
+  assert.equal(current.readyState, 'ended');
+  assert.equal(state().cameraStream, null);
 });
 
-test('viewer accepts only a complete camera layout and keeps visibility independent of layout messages', async t => {
-  const { options, sockets, peers, state } = browser(t);
-  const opening = watchPresentation({ ...options, ...invite });
+test('presenter rejects incoming media and channels without disturbing the broadcast', async t => {
+  const { options, sockets, peers, state, screen } = browser(t);
+  const opening = startPresentation(options);
+  await flush();
   const [ws] = sockets;
-  ws.ready('viewer');
-  const view = await opening;
-  ws.message({ type: 'offer', sdp: 'remote' });
-  await flush(); await flush();
+  ws.ready();
+  const host = await opening;
+  ws.message({ type: 'joined', id: 'a' });
   const [peer] = peers;
   peer.state('connected');
-  const receive = data => peer.indicator.onmessage({ data });
-  const layout = { shape: 'square', size: 'large', x: 0, y: 0.45 };
-  receive(JSON.stringify(layout));
-  assert.deepEqual(state().cameraLayout, { ...layout, ...locked });
-  assert.equal(state().cameraStream, null);
-  receive('on');
-  const live = state();
-  assert.ok(live.cameraStream);
-  for (const data of ['{', null, new Uint8Array(3), '[]', 'null', '{}', JSON.stringify(layout),
-    ...[{ x: -1 }, { y: 1.2 }, { x: '1' }, { y: null }, { y: undefined }, { shape: 'wide' },
-      { size: 100 }, { command: 'end' }].map(change => JSON.stringify({ ...layout, ...change })),
-    JSON.stringify({ ...layout, x: 1 }).padEnd(129)]) {
-    receive(data);
-    assert.equal(state(), live);
-  }
-  receive('off');
-  receive(JSON.stringify({ ...layout, x: 1 }));
-  assert.equal(state().cameraStream, null);
-  assert.equal(state().cameraLayout.x, 1);
-  receive('on');
-  peer.indicator.close();
-  assert.equal(state().cameraStream, null);
+  const incoming = new Track('video');
+  peer.ontrack({ track: incoming, transceiver: peer.slots[0] });
+  assert.equal(incoming.readyState, 'ended');
+  const channel = { close() { this.closed = true; } };
+  peer.ondatachannel({ channel });
+  assert.equal(channel.closed, true);
+  assert.deepEqual(state().stream.getTracks(), [screen]);
   assert.equal(state().phase, 'live');
-  assert.deepEqual(peer.indicator.sent, []);
-  view.stop();
-  assert.equal(peer.indicator.onmessage, null);
-});
-
-test('viewer keeps the presenter permission across moves and rejects malformed camera settings', async t => {
-  const { options, sockets, peers, state } = browser(t);
-  const opening = watchPresentation({ ...options, ...invite });
-  const [ws] = sockets;
-  ws.ready('viewer');
-  const view = await opening;
-  assert.equal(view.setCameraLayout, undefined);
-  const channel = peers[0].indicator;
-  const receive = value => channel.onmessage({ data: JSON.stringify(value) });
-  const geometry = { shape: 'round', size: 'large', x: 0, y: 1 };
-  receive(geometry);
-  assert.deepEqual(state().cameraLayout, { ...geometry, ...locked });
-  const settings = { opacity: 85, allowViewerAdjustments: true };
-  receive(settings);
-  const moved = { ...geometry, y: 0 };
-  receive(moved);
-  assert.deepEqual(state().cameraLayout, { ...moved, ...settings });
-  const before = state();
-  for (const value of [
-    { opacity: 30 }, { allowViewerAdjustments: false }, { ...locked, extra: true },
-    { ...locked, x: 0, y: 0 }, { ...moved, opacity: 35 }, { ...moved, ...locked, extra: 1 },
-    ...[0, 9, 101, 27.5, '50', null].map(opacity => ({ ...locked, opacity })),
-    ...[0, 'true', null, {}].map(allowViewerAdjustments => ({ ...locked, allowViewerAdjustments })),
-  ]) {
-    receive(value);
-    assert.equal(state(), before);
-  }
-  receive(locked);
-  assert.deepEqual(state().cameraLayout, { ...moved, ...locked });
-  assert.deepEqual(channel.sent, []);
+  host.stop();
 });

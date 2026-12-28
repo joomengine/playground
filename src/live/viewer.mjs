@@ -1,15 +1,11 @@
 import { initializeLocale, t } from '../i18n.mjs';
 import { loadLiveConfiguration } from '../live-config.mjs';
 import { messageKey, readInvitation } from './invitation.mjs';
-import { mountCameraControls } from './camera-controls.mjs';
 import { watchPresentation } from './session.mjs';
 
 let invitation;
 const el = id => document.getElementById(id);
 const video = el('picture');
-const camera = el('camera');
-const frame = el('camera-frame');
-const cameraView = mountCameraControls({ screen: video, frame, camera });
 let controller, config;
 
 function soundLabel() {
@@ -23,24 +19,11 @@ function label(button, key) {
 
 function updateFullscreen() {
   label(el('fullscreen'), document.fullscreenElement ? 'live.exitFullscreen' : 'live.fullscreen');
-  // The native video controls can put just the screen in the browser's top layer.
-  // Keep the inset above it there too, without taking away native playback controls.
-  if (document.fullscreenElement === video && !frame.hidden && frame.showPopover) {
-    frame.popover = 'manual';
-    if (!frame.matches(':popover-open')) frame.showPopover();
-  } else if (frame.popover) frame.removeAttribute('popover');
-}
-
-function updateCamera(stream, layout) {
-  if (camera.srcObject !== stream) camera.srcObject = stream;
-  cameraView.update(Boolean(stream), layout);
-  updateFullscreen();
 }
 
 function status(key, retry = false) {
   video.hidden = el('on-air').hidden = el('sound').hidden = true;
   el('fullscreen').hidden = true;
-  updateCamera(null);
   el('notice').hidden = false;
   el('status').textContent = t(key);
   el('leave').hidden = !controller;
@@ -71,7 +54,6 @@ async function join() {
       el('notice').hidden = true;
       video.hidden = el('on-air').hidden = el('sound').hidden = false;
       el('fullscreen').hidden = !document.fullscreenEnabled;
-      updateCamera(state.cameraStream, state.cameraLayout);
       if (video.srcObject !== state.stream) {
         video.srcObject = state.stream;
         // Native controls remain usable if autoplay is blocked.

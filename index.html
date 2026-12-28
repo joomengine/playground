@@ -193,7 +193,7 @@ The Joomla! logo is used under a limited license granted by Open Source Matters,
   <div class="dialog-heading"><h2 id="live-title" data-i18n="live.title">Live presentation</h2>
     <button class="dialog-close" type="button" data-close-dialog data-i18n-aria-label="a11y.closeDialog" aria-label="Close dialog">×</button>
   </div>
-  <p id="live-intro" data-i18n="live.intro">Choose the Playground tab or window. Anyone with the link can see everything in it. Hide private details before sharing.</p>
+  <p id="live-intro" data-i18n="live.intro">Choose the Playground tab or a window with only Playground open. Anyone with the link can see everything you share, including the Live controls and your camera when it’s on. Hide private details before sharing.</p>
   <video id="live-preview" muted playsinline autoplay hidden></video>
   <div id="live-room" hidden>
     <p id="live-status" role="status"></p>
@@ -209,27 +209,64 @@ The Joomla! logo is used under a limited license granted by Open Source Matters,
   </div>
 </dialog>
 <div id="live-dock" hidden>
-  <p id="live-preview-error" role="status" data-i18n="live.previewUnavailable" hidden></p>
+  <p id="live-preview-error" role="status" data-i18n="live.cameraError" hidden></p>
   <div id="live-controls" hidden>
     <button type="button" id="live-details" aria-haspopup="dialog" aria-controls="live-dialog"><span data-i18n="live.live">Live</span> <b id="live-count"></b></button>
     <button type="button" id="live-mute" aria-pressed="false" data-i18n-title="live.mic" data-i18n-aria-label="live.mic">
-      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5m-3 0h6"/><path class="mic-off" d="M2 2l20 20"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M9 22h6"/><path class="mic-off" d="M2 2l20 20"/></svg>
     </button>
     <button type="button" id="live-camera-toggle" aria-pressed="false" data-i18n-title="live.camera" data-i18n-aria-label="live.camera">
-      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 7-4v12l-7-4z"/><path class="camera-off" d="M2 2l20 20"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="13" height="14" rx="2"/><path d="m15 10 7-4v12l-7-4z"/><path class="camera-off" d="M2 2l20 20"/></svg>
     </button>
-    <button type="button" id="live-end" data-i18n-title="live.stop" data-i18n-aria-label="live.stop"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="3"/></svg></button>
+    <button type="button" id="live-end" data-i18n-title="live.stop" data-i18n-aria-label="live.stop"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none"><rect x="4" y="4" width="16" height="16" rx="3"/></svg></button>
   </div>
   <button id="live-collapse" type="button" aria-controls="live-controls" aria-expanded="true" data-i18n-title="live.collapseControls" data-i18n-aria-label="live.collapseControls">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
   </button>
 </div>
+<button id="camera-position" type="button" hidden aria-controls="camera-menu" aria-expanded="false"
+    data-i18n-aria-label="live.cameraAction">
+  <video id="live-camera-preview" autoplay muted playsinline disablepictureinpicture disableremoteplayback aria-hidden="true"></video>
+</button>
 <div id="camera-placement" hidden>
-  <button id="camera-position" type="button" hidden data-i18n-aria-label="live.moveCamera" aria-describedby="camera-hint">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"/></svg>
-  </button>
-  <p id="camera-hint" data-i18n="live.positionCamera">Drag the camera or use the arrow keys to position it.</p>
+  <p id="camera-hint" role="status" data-i18n="live.positionCamera">Drag the camera or select a position.</p>
 </div>
+<section id="camera-menu" hidden aria-labelledby="camera-heading">
+  <div class="camera-row">
+    <h2 id="camera-heading" data-i18n="live.cameraSettings">Camera settings</h2>
+    <button type="button" id="camera-close" data-i18n-aria-label="a11y.closeDialog" aria-label="Close dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+    </button>
+  </div>
+  <fieldset>
+    <legend data-i18n="live.cameraShape">Shape</legend>
+    <div>
+      <button type="button" data-shape="round"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/></svg><span data-i18n="live.round">Round</span></button>
+      <button type="button" data-shape="square"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="3"/></svg><span data-i18n="live.square">Square</span></button>
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend data-i18n="live.cameraSize">Size</legend>
+    <div>
+      <button type="button" data-size="small" data-i18n="live.small">Small</button>
+      <button type="button" data-size="medium" data-i18n="live.medium">Medium</button>
+      <button type="button" data-size="large" data-i18n="live.large">Large</button>
+    </div>
+  </fieldset>
+  <div class="camera-row">
+    <label for="camera-opacity" data-i18n="live.opacity">Opacity</label>
+    <output for="camera-opacity"></output>
+  </div>
+  <input id="camera-opacity" type="range" min="10" max="100" step="5" value="85">
+  <button type="button" id="camera-move">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h20M12 2v20M5 9l-3 3 3 3M19 9l3 3-3 3M9 5l3-3 3 3M9 19l3 3 3-3"/></svg>
+    <span data-i18n="live.moveCamera">Move camera</span>
+  </button>
+  <button type="button" id="camera-reset">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 3 8M3 4v7h7"/></svg>
+    <span data-i18n="live.resetLayout">Reset</span>
+  </button>
+</section>
 <dialog id="share-dialog" class="rocket-dialog " aria-labelledby="share-dialog-title"><div class="dialog-heading"><h2 id="share-dialog-title" data-i18n="title.share">Share this deployment</h2><button type="button" class="dialog-close" data-close-dialog aria-label="Close dialog" data-i18n-aria-label="a11y.closeDialog">×</button></div><p data-i18n="help.share">This link recreates the deployment. It does not share your saved files, database or passwords.</p><p id="share-summary" class="share-summary"></p><label class="check-row" for="share-immediate"><input id="share-immediate" type="checkbox" aria-describedby="share-immediate-help"><span data-i18n="label.immediateDeployment">Immediate deployment</span></label><p class="field-help" id="share-immediate-help" data-i18n="help.immediateDeployment">Start as soon as the link opens, without the 10-second countdown.</p><label for="share-url" data-i18n="label.shareUrl">Deployment link</label><textarea id="share-url" rows="4" readonly spellcheck="false"></textarea><p id="share-feedback" role="status" aria-live="polite"></p><div class="dialog-actions"><button type="button" class="button button-secondary" id="share-export-config" data-i18n="action.export">Export configuration</button><button type="button" class="button button-secondary" id="native-share" hidden data-i18n="action.nativeShare">Share with another app</button><button type="button" class="button button-primary" id="copy-share" data-i18n="action.copy">Copy link</button></div></dialog>
 <dialog id="credentials-dialog" class="rocket-dialog " aria-labelledby="credentials-dialog-title"><div class="dialog-heading"><h2 id="credentials-dialog-title" data-i18n="title.credentials">Login details</h2><button type="button" class="dialog-close" data-close-dialog aria-label="Close dialog" data-i18n-aria-label="a11y.closeDialog">×</button></div><p data-i18n="help.credentials">New sites receive fresh credentials. Saved sites keep theirs. Credentials never enter shared links.</p><p id="credentials-login-notice" class="field-help" role="status" hidden></p><p id="credentials-mcp-preview" class="field-help" data-i18n="help.mcpPreview" hidden>MCP preview: connect and discover tools in this browser.</p><div class="field"><label for="credential-username" data-i18n="label.username">Username</label><input id="credential-username" readonly autocomplete="off"></div><div class="field"><label for="credential-password" data-i18n="label.password">Password</label><div class="password-field"><input id="credential-password" type="password" readonly autocomplete="off"><button type="button" id="reveal-credentials" data-i18n="action.show">Show</button></div></div><div class="dialog-actions"><button type="button" class="button button-secondary" id="go-administrator" data-i18n="action.administrator">Open administrator</button><button type="button" class="button button-primary" id="credential-login" data-i18n="action.login">Login</button></div></dialog>
 <dialog id="download-dialog" class="rocket-dialog " aria-labelledby="download-dialog-title"><div class="dialog-heading"><h2 id="download-dialog-title" data-i18n="title.downloads">Download your site</h2><button type="button" class="dialog-close" data-close-dialog aria-label="Close dialog" data-i18n-aria-label="a11y.closeDialog">×</button></div><p id="download-help" data-i18n="help.backup">A complete download contains Joomla files, portable SQL and deployment instructions.</p><p id="download-files-notice" class="recovery-notice" data-i18n="help.filesOnlyRecovery" hidden>Only saved files are available. MariaDB could not start, so the recovery download excludes the database. Your saved data has not been changed.</p><div class="field"><label for="export-format" data-i18n="label.downloadFormat">Download format</label><select id="export-format" disabled><option value="bundle" data-i18n="format.bundle">Complete site</option><option value="files" data-i18n="format.files">Joomla files</option><option value="database" data-i18n="format.database">Database SQL</option><option value="recovery" data-i18n="format.recovery" hidden disabled>Saved files (recovery archive)</option></select></div><div class="dialog-actions"><button class="button button-primary" id="export-button" type="button" disabled data-i18n="action.download">Download</button></div></dialog>

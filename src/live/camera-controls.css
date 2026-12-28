@@ -1,48 +1,56 @@
-/* The same camera menu is used for presentation and authorized local edits. */
+/* Keep the webcam and its controls in the shared document. Only the circular
+   or rounded-square button is painted over the Playground surface. */
+#camera-position {
+  position: fixed; z-index: 1102; aspect-ratio: 1; margin: 0; padding: 0;
+  border: 2px solid white; border-radius: 50%; overflow: hidden;
+  box-shadow: 0 4px 18px #03071955; background: #c9d3dd;
+  cursor: pointer; touch-action: none; user-select: none;
+}
+#camera-position[data-shape=square] { border-radius: 14%; }
+#camera-position.dragging { cursor: grabbing; }
+#live-camera-preview {
+  position: absolute; inset: 0; display: block; width: 100%; height: 100%;
+  object-fit: cover; pointer-events: none; user-select: none;
+}
+#camera-placement { position: fixed; inset: 0; z-index: 1101; cursor: crosshair; }
+#camera-hint {
+  position: absolute; bottom: 19px; inset-inline-start: 18px; margin: 0; padding: 10px 15px;
+  background: #10162bee; color: #fff; border-radius: 10px; box-shadow: 0 4px 12px #0002;
+  font: 500 14px/1.4 system-ui, sans-serif; max-width: calc(100% - 36px); pointer-events: none;
+}
 #camera-menu {
-  position: fixed; inset: auto; margin: 0; padding: 13px 17px; overflow: auto; box-sizing: border-box;
-  width: min(310px, 100vw - 16px); max-height: calc(100dvh - 16px);
-  color: #f6f8ff; background: #161c30; border: 1px solid #ffffff25; border-radius: 15px;
-  box-shadow: 0 8px 30px #0003, 0 2px 6px #0002; font: 500 14px/1.4 system-ui, sans-serif;
+  position: fixed; z-index: 1103; margin: 0; padding: 13px 17px; overflow: auto;
+  width: min(310px, 100vw - 16px); max-height: calc(100dvh - 76px);
+  color-scheme: dark; color: #f6f8ff; background: #161c30; border: 1px solid #ffffff24;
+  border-radius: 15px; box-shadow: 0 8px 30px #0003, 0 2px 6px #0002;
+  font: 14px/1.4 system-ui, sans-serif;
 }
-#camera-menu > div, #camera-menu label, #camera-menu #camera-allow {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-}
-#camera-menu strong { font-size: 17px; letter-spacing: -.35px; }
-#camera-menu fieldset { min-inline-size: 0; border: 0; padding: 0; margin: 10px 0; }
-#camera-menu legend, #camera-menu label { color: #e0e6fa; font-size: 13px; font-weight: 550; padding: 0 0 6px; }
-#camera-menu fieldset div {
-  display: flex; gap: 3px; background: #0d1428; border: 1px solid #ffffff32; border-radius: 10px; padding: 3px;
-}
+#camera-menu .camera-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#camera-heading { margin: 0; font: 700 17px/1.4 system-ui, sans-serif; letter-spacing: -.35px; color: inherit; }
 #camera-menu button {
-  min-height: 36px; border: 0; color: inherit; border-radius: 8px; padding: 6px;
-  background: transparent; font: inherit; overflow-wrap: anywhere; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 7px; margin: 0;
+  background: none; border: 0; border-radius: 8px; padding: 9px; color: inherit;
+  font: inherit; overflow-wrap: anywhere;
 }
-#camera-menu #camera-close { font-size: 22px; line-height: 1; min-width: 36px; }
 #camera-menu button:hover { background: #ffffff15; }
-#camera-menu :focus-visible, #camera-position:focus-visible, #camera-frame:focus-visible {
-  outline: 2px solid #ffda8b; outline-offset: 2px;
+#camera-menu :focus-visible, #camera-position:focus-visible { outline: 3px solid #f9c65e; outline-offset: 2px; }
+#camera-menu svg, #live-dock svg { flex-shrink: 0; stroke-width: 1.8; }
+#camera-menu #camera-close { padding: 6px; }
+#camera-close svg { width: 17px; height: 17px; }
+#camera-menu fieldset { min-inline-size: 0; border: 0; padding: 0; margin: 12px 0 0; }
+#camera-menu legend, #camera-menu label { font-size: 13px; font-weight: 550; color: #e0e6fa; padding: 0 0 6px; }
+#camera-menu label { margin-top: 12px; }
+#camera-menu fieldset div {
+  display: flex; background: #0d1428; border: 1px solid #ffffff32; border-radius: 10px; padding: 3px;
 }
-#camera-menu > button { width: 100%; text-align: start; padding: 9px 2px; }
-#camera-menu fieldset button { flex: 1; min-width: 0; font-size: 13px; font-weight: 550; }
-#camera-menu fieldset button[aria-pressed=true] { background: #ffda8c; color: #10162b; font-weight: 650; }
-#camera-menu [data-shape]::before {
-  content: ''; display: inline-block; width: .85em; height: .85em; margin-inline-end: .45em;
-  border: 1.5px solid currentColor; border-radius: 50%; vertical-align: -.13em;
-}
-#camera-menu [data-shape=square]::before { border-radius: 20%; }
-#camera-opacity { width: 100%; margin: 2px 0 10px; accent-color: #ffcf70; cursor: pointer; }
+#camera-menu fieldset button { flex: 1; min-width: 0; font-size: 13px; font-weight: 550; padding: 7px 12px; }
+#camera-menu fieldset button[aria-pressed=true] { background: #ffda8c; color: #10162b; }
+#camera-menu fieldset svg { width: 15px; height: 15px; }
 #camera-menu output { color: #ffda8c; font-weight: 650; font-variant-numeric: tabular-nums; }
-#camera-menu #camera-allow {
-  border-block-start: 1px solid #ffffff35; border-radius: 0; margin-top: 5px; padding: 14px 0 4px; font-size: 13px;
+#camera-opacity { width: 100%; margin: 2px 0 10px; accent-color: #ffcf70; cursor: pointer; }
+#camera-menu > button { width: 100%; justify-content: flex-start; font-weight: 550; padding: 9px 2px; gap: 12px; }
+#camera-menu > button svg { width: 18px; }
+@media (max-width: 790px) {
+  #camera-menu { padding: 10px 14px; }
+  #camera-hint { bottom: 74px; }
 }
-#camera-allow::after { content: ''; flex: 0 0 36px; height: 21px; border-radius: 22px;
-  background: radial-gradient(circle at 10.5px center, white 7px, transparent 8px), #62697a; }
-#camera-allow[aria-checked=true]::after {
-  background: radial-gradient(circle at 25.5px center, #11213a 7px, transparent 8px), #77e2c2;
-}
-#camera-allow:dir(rtl)::after { transform: scaleX(-1); }
-#camera-position, #camera-frame:enabled { cursor: grab; touch-action: none; user-select: none; }
-#camera-position, #camera { border-radius: 50%; border: 2px solid #ffffffdb; box-shadow: 0 3px 18px #05081f5c; }
-#camera-position[data-shape=square], #camera[data-shape=square] { border-radius: 14%; }
-#camera-position:active, #camera-frame:enabled:active { cursor: grabbing; }
