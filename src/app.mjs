@@ -412,6 +412,7 @@ function updateRuntimeLocation() {
   // A landing-page opt-out is consumed by the user's manual launch/upload.
   // Reloading the now-running live site should resume it automatically.
   url.searchParams.delete('start');
+  if (url.searchParams.get('from') === 'live') url.searchParams.delete('from');
   history.replaceState(null, '', url.href);
 }
 function updateNavigation() {
@@ -2666,7 +2667,10 @@ async function initialize() {
     fillOptions(fields.phpVersion, catalog.php);
     fillOptions(fields.deployId, deployCatalog.deploys);
     const hasOptions = Boolean(parsed.document) || entryURL.hash.startsWith('#deploy=') || ['deploy', 'joomla', 'jcb', 'php', 'language', 'login', 'fresh', 'key', 'persist', 'path', 'initialPath', 'extensions', 'extension', 'commands', 'startupCommands', 'name', 'phpSettings', 'languageTags', 'menus', 'template'].some((name) => params.has(name));
-    const activeView = readActiveRuntimeView({ storage: preferences, baseURL: deploymentURL });
+    // A viewer leaving Live asked for the landing page, even if another tab owns a runtime.
+    // A fixed deployment filters non-launch parameters out of entryURL.
+    const returningFromLive = params.get('start') === '0' && new URL(location.href).searchParams.get('from') === 'live';
+    const activeView = returningFromLive ? null : readActiveRuntimeView({ storage: preferences, baseURL: deploymentURL });
     const sharedView = requestedView || (!parsed.config.fresh && activeView
       && (!hasOptions || parsed.config.storageKey === activeView.storageKey) ? {
         ...activeView, path: parsed.config.initialPath || activeView.path,

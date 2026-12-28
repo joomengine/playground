@@ -197,6 +197,7 @@ The Joomla! logo is used under a limited license granted by Open Source Matters,
   <div id="live-room" hidden>
     <p id="live-status" role="status"></p>
     <label class="check-row"><input id="live-microphone" type="checkbox"><span data-i18n="live.mic">Microphone</span></label>
+    <label class="check-row"><input id="live-camera" type="checkbox"><span data-i18n="live.camera">Camera</span></label>
   </div>
   <p role="status" id="live-feedback" hidden></p>
   <textarea id="live-link" data-i18n-aria-label="live.invite" rows="3" dir="ltr" spellcheck="false" readonly hidden></textarea>
@@ -210,6 +211,9 @@ The Joomla! logo is used under a limited license granted by Open Source Matters,
   <button type="button" id="live-details" aria-haspopup="dialog" aria-controls="live-dialog"><span data-i18n="live.live">Live</span> <b id="live-count"></b></button>
   <button type="button" id="live-mute" aria-pressed="false" data-i18n-title="live.mic" data-i18n-aria-label="live.mic">
     <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5m-3 0h6"/><path class="mic-off" d="M2 2l20 20"/></svg>
+  </button>
+  <button type="button" id="live-camera-toggle" aria-pressed="false" data-i18n-title="live.camera" data-i18n-aria-label="live.camera">
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 7-4v12l-7-4z"/><path class="camera-off" d="M2 2l20 20"/></svg>
   </button>
   <button type="button" id="live-end" data-i18n-title="live.stop" data-i18n-aria-label="live.stop"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="3"/></svg></button>
 </div>

@@ -17,8 +17,8 @@
 #live-details::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #ff6973; }
 #live-count { color: #ffda8b; font-variant-numeric: tabular-nums; }
 #live-controls #live-end { color: #ffa9af; }
-#live-controls #live-mute[aria-pressed=true] { color: #91e9c1; }
-#live-mute[aria-pressed=true] .mic-off { display: none; }
+#live-controls button[aria-pressed=true] { color: #91e9c1; }
+#live-mute[aria-pressed=true] .mic-off, #live-camera-toggle[aria-pressed=true] .camera-off { display: none; }
 #live-button[hidden], #live-controls[hidden], #live-dialog [hidden] { display: none; }
 @media (max-width: 1340px) {
   #live-button .je-action-label { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
