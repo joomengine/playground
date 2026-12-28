@@ -8,21 +8,23 @@
 2. Select **Present live** in the toolbar, read the sharing notice and select **Present live** in the dialog. Choose the Playground tab in the browser picker. If your browser only offers windows, use a separate window containing just Playground. The app rejects full monitors when the browser identifies them.
 3. Check the preview and use **Copy link**. Send the link privately. Anyone who has it can join, including someone it was forwarded to. If clipboard access is blocked, copy the text manually before the first viewer connects.
 4. **Microphone** and **Camera** start off. Enable either one in the dialog or from the floating **Live** controls. Only the device you select is requested. Turning it off releases it. If the camera is blocked or disconnected, the screen and microphone keep working. System audio stays off.
-5. Close the dialog with **×** to keep presenting. The **Live** toolbar shows the viewer count and lets you switch devices on or off. Turning on **Camera** also opens a muted preview in a floating window. Move that window wherever it suits you. Its position is local to your desktop.
-6. Use the arrow at the end of the toolbar to tuck away both the controls and your preview. The arrow and a red live indicator stay visible. Select the arrow again to restore the toolbar and, if the camera is on, the preview. Closing the preview window also folds the toolbar. **Your screen and any enabled devices keep streaming while folded.** Use the device buttons to stop sharing individual devices.
-7. With **Camera** on, open **⋮** in the toolbar. Choose **Round** (the default) or **Square**, and **Small**, **Medium** (the default) or **Large**. The preview and audience see the same crop. Size applies to the audience inset.
-8. Choose **Move presenter camera** and drag the outline to position the camera for all viewers. You can also click a destination, or use arrow keys and press Enter. Escape cancels keyboard positioning. **Reset position** returns it to the bottom right.
+5. Close the dialog with **×** to keep presenting. The **Live** toolbar shows the viewer count and lets you switch devices on or off. Use the arrow to fold or restore the toolbar. A red live indicator remains visible. Folding keeps the camera preview, screen and enabled devices running.
+6. Turning on **Camera** opens a muted preview. Click or tap the camera image to open **Camera settings** in Playground. Choose **Round** or **Square**, select **Small**, **Medium** or **Large**, and set **Opacity** from 10% to 100% in five-point steps. Lower opacity lets viewers see the shared screen through the inset. Use **Camera** in the Live controls to stop video for everyone.
+7. Drag the camera image to reposition the audience inset. You can also choose **Move presenter camera** and drag the outline, click a destination or use the arrow keys and press Enter. Escape cancels keyboard positioning. **Reset** restores a round, medium, fully opaque camera at the bottom right and keeps the current viewer permission.
+8. **Allow viewer adjustments** starts off. Turn it on to let each viewer personalize their own inset. Turn it off to close viewer settings and restore your layout for everyone.
 9. Select **End presentation**, stop sharing in your browser or close the presenting page to end the room for everyone. Ending the presentation releases all shared devices and leaves Joomla running. Reloading the presenter page also ends the session. Start a new presentation for a fresh link.
 
-Playground uses Document Picture-in-Picture for the preview, with a separate browser window as a fallback. If your browser blocks the preview, allow pop-ups for Playground, then fold and expand the controls to retry. The preview uses the same camera feed. Only share the Playground tab or window. Viewers can see the toolbar and placement guide when they appear inside the shared area.
+Playground uses Document Picture-in-Picture for the preview, with a separate browser window as a fallback. It uses the same camera feed and displays the crop over a dark background. Dragging the window by its title bar moves it only on your desktop. Closing it leaves the camera live. To reopen a closed or blocked preview, allow pop-ups for Playground and turn the camera off and on. This briefly interrupts camera video for viewers.
+
+Share only the Playground tab or window. Viewers can see the toolbar, settings and placement guide whenever they appear inside the shared area.
 
 The existing **Share** action creates a deployment link. Use **Download** separately if you want to export the site and distribute it yourself. Live presentations have no recording, package upload or distribution service. A viewer can still record what appears on their own device.
 
 ## Watch
 
-Open the original invitation and select **Enable sound** for narration. If the presenter enables their camera, the inset follows their chosen shape, size and position, even if you join mid-presentation. **Enter fullscreen** keeps the screen and camera together.
+Open the original invitation and select **Enable sound** for narration. If the presenter enables their camera, the inset follows their chosen shape, size, opacity and position, even if you join mid-presentation. **Enter fullscreen** keeps the screen and camera together.
 
-Only the presenter controls the camera's visibility, position, shape and size. Viewers control their own sound, fullscreen and exit. You never need to grant screen, camera or microphone access.
+If the presenter allows adjustments, click or tap the camera for settings, or drag it to move it. Your changes affect only your screen. Settings you leave alone still follow the presenter. Choose **Follow presenter** to discard your changes. Only the presenter can turn the camera on or off. You never need to grant screen, camera or microphone access.
 
 Select **Leave** to disconnect just your viewer and return to the Playground landing page. When a presentation ends or the link fails, select **Back to Playground**. Neither action starts a site or connects to a running site in another tab.
 
@@ -47,4 +49,6 @@ node --test test/live.browser.mjs
 bash services/live-worker/deploy.sh --dry-run
 ```
 
-The browser tests use synthetic capture devices, local STUN and a real local Worker. They require no cloud credentials. Before rollout, test the actual tab or window picker in Chromium and Firefox, including desktop portal permissions on Wayland. Open the invite on a different network, verify the screen, microphone audio and separate camera inset, then end the room and check the old invite and return link. Repeat on a restricted network and confirm a selected relay candidate in `about:webrtc` or `chrome://webrtc-internals` to verify TURN. A successful direct connection alone does not test the relay.
+The browser tests use synthetic capture devices, local STUN and a real local Worker. They exercise two viewers, late joins, the independent toolbar, camera settings, local changes and permission revocation. They require no cloud credentials.
+
+Before rollout, test the actual tab or window picker in Chromium and Firefox, including desktop portal permissions on Wayland. Open the invite on a different network, verify the screen, microphone audio and separate camera inset, then end the room and check the old invite and return link. Repeat on a restricted network and confirm a selected relay candidate in `about:webrtc` or `chrome://webrtc-internals` to verify TURN. A successful direct connection alone does not test the relay.
