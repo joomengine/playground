@@ -1,7 +1,7 @@
 import { initializeLocale, t } from '../i18n.mjs';
 import { loadLiveConfiguration } from '../live-config.mjs';
 import { messageKey, readInvitation } from './invitation.mjs';
-import { mountCameraControls } from './camera-controls.mjs';
+import { mountCameraView } from './camera-controls.mjs';
 import { watchPresentation } from './session.mjs';
 
 let invitation;
@@ -9,7 +9,7 @@ const el = id => document.getElementById(id);
 const video = el('picture');
 const camera = el('camera');
 const frame = el('camera-frame');
-const cameraControls = mountCameraControls({ screen: video });
+const cameraView = mountCameraView(video, frame, camera);
 let controller, config;
 
 function soundLabel() {
@@ -33,7 +33,7 @@ function updateFullscreen() {
 
 function updateCamera(stream, layout) {
   if (camera.srcObject !== stream) camera.srcObject = stream;
-  cameraControls.update(Boolean(stream), layout);
+  cameraView.update(Boolean(stream), layout);
   updateFullscreen();
 }
 
@@ -103,7 +103,6 @@ el('fullscreen').addEventListener('click', () => {
 
 async function openInvitation() {
   if (controller) leave('ended');
-  cameraControls.reset();
   const next = invitation = readInvitation(location.hash);
   // Keep the invitation in memory only. Pasting another link into the same tab generates hashchange.
   if (location.hash) history.replaceState(null, '', location.pathname);

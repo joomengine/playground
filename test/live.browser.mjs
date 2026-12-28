@@ -93,6 +93,25 @@ async function expectCamera(page) {
   }));
 }
 
+async function expectPreview(host, shape) {
+  await host.waitForFunction(shape => {
+    const preview = window.previewWindow();
+    if (!preview || preview.closed) return false;
+    const camera = preview.document.getElementById('live-camera-preview');
+    return camera?.dataset.shape === shape && camera.muted && camera.videoWidth > 0
+      && camera.srcObject?.getTracks().length === 1 && camera.srcObject.getVideoTracks()[0]?.id === window.cameraTrack.id;
+  }, shape);
+  // Nothing in the shared document should render a second copy of the webcam.
+  assert.ok(await host.isHidden('#live-camera-preview'));
+}
+
+async function expectPreviewClosed(host) {
+  await host.waitForFunction(() => {
+    const preview = window.previewWindow();
+    return !preview || preview.closed;
+  });
+}
+
 async function expectLayout(page, shape, size, upperLeft = false) {
   await page.waitForFunction(({ shape, size, upperLeft }) => {
     const camera = document.getElementById('camera');
@@ -120,7 +139,6 @@ async function dragToUpperLeft(page, selector) {
 }
 
 async function openCameraSettings(page) {
-  if (await page.isVisible('#camera')) await page.hover('#camera');
   await page.click('#camera-settings');
   await page.waitForSelector('#camera-menu');
 }
@@ -155,6 +173,53 @@ for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split
     await page.click('#live-start');
     await page.getByText('Screen sharing was cancelled or blocked.').waitFor();
     assert.ok(await page.isHidden('#live-controls'));
+    assert.ok(await page.isHidden('#live-collapse'));
+    assert.deepEqual(errors, []);
+  });
+
+  test(`${name}: a blocked presenter preview can be restored without reopening the camera`, { timeout: 60_000 }, async t => {
+    const { open, url, errors } = await fixture(t, name);
+    const host = await open();
+    await host.goto(url);
+    await host.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      setInterval(() => ctx.fillRect(0, 0, 100, 100), 100);
+      window.requests = 0;
+      Object.defineProperty(navigator.mediaDevices, 'getDisplayMedia', { value: async () => canvas.captureStream(10) });
+      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: async () => {
+        window.requests++;
+        const source = canvas.captureStream(10);
+        window.cameraTrack = source.getVideoTracks()[0];
+        return source;
+      } });
+      const open = window.open.bind(window);
+      let popup;
+      window.open = () => null;
+      Object.defineProperty(window, 'documentPictureInPicture', { configurable: true,
+        value: { requestWindow: async () => { throw new DOMException('Blocked', 'NotAllowedError'); } } });
+      window.unblock = () => {
+        delete window.documentPictureInPicture;
+        window.open = (...args) => (popup = open(...args));
+      };
+      window.previewWindow = () => window.documentPictureInPicture?.window || popup;
+    });
+    await host.click('#live-button');
+    await host.click('#live-start');
+    await host.click('#live-camera');
+    await host.click('#live-dialog [data-close-dialog]');
+    await host.waitForSelector('#live-preview-error');
+    assert.ok(await host.evaluate(() => window.cameraTrack.readyState === 'live'));
+    await host.click('#live-collapse');
+    await host.waitForSelector('#live-collapse[aria-expanded=false]');
+    assert.ok(await host.isHidden('#live-preview-error'));
+    await host.evaluate(() => window.unblock());
+    await host.click('#live-collapse');
+    await expectPreview(host, 'round');
+    assert.ok(await host.isHidden('#live-preview-error'));
+    assert.equal(await host.evaluate(() => window.requests), 1);
+    await host.click('#live-end');
+    await expectPreviewClosed(host);
     assert.deepEqual(errors, []);
   });
 
@@ -167,6 +232,11 @@ for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split
       window.RTCPeerConnection = class extends RTCPeerConnection {
         constructor(config) { super(config); window.connections.push(this); }
       };
+      // Inspect the real floating window, including browsers using the separate-window fallback.
+      const open = window.open.bind(window);
+      let popup;
+      window.open = (...args) => (popup = open(...args));
+      window.previewWindow = () => window.documentPictureInPicture?.window || popup;
       // Substitute only user-owned hardware and the OS picker. No camera, microphone or desktop is accessed.
       Object.defineProperty(navigator, 'clipboard', { value: { writeText: async link => { window.invite = link; } } });
       function videoStream(width, height, color) {
@@ -225,6 +295,8 @@ for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split
     assert.equal(await host.evaluate(() => window.requests), 0);
     assert.equal(await host.isChecked('#live-camera'), false);
     await host.click('#live-dialog [data-close-dialog]');
+    await host.waitForSelector('#live-collapse[aria-expanded=true]');
+    await expectPreviewClosed(host);
     const watchers = [await open(), await open()];
     for (const page of watchers) {
       const requests = [];
@@ -236,63 +308,64 @@ for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split
       await page.goto(link);
       await page.waitForFunction(() => document.getElementById('picture').videoWidth > 0, null, { timeout: 25_000 });
       assert.ok(await page.evaluate(() => !window.mediaRequested && document.getElementById('picture').muted));
+      assert.equal(await page.locator('#camera-settings, #camera-menu, #live-collapse').count(), 0);
       assert.equal(page.url(), url + 'live.html');
       assert.ok(!requests.some(r => /(?:__site|app\.mjs|\.wasm|manifest\.json|#)/.test(r)));
       // The first viewer receives live edits. The second joins after the presenter has moved the camera.
       if (page === watchers[0]) {
         assert.ok(await page.isHidden('#camera'));
+        await host.bringToFront();
         await host.click('#live-camera-toggle');
         await host.waitForSelector('#live-camera-toggle[aria-pressed=true]');
         assert.equal(await host.evaluate(() => window.requests), 1);
+        await expectPreview(host, 'round');
         await expectCamera(page);
         await expectLayout(page, 'round', 'medium');
         assert.ok(await host.isHidden('#camera-menu'));
         await openCameraSettings(host);
         await host.click('#camera-menu [data-shape=square]');
         await host.click('#camera-menu [data-size=large]');
+        await expectPreview(host, 'square');
         await host.click('#camera-move');
         await host.waitForSelector('#camera-position');
         await dragToUpperLeft(host, '#camera-position');
         await host.waitForSelector('#camera-position', { state: 'hidden' });
+        // A late join while folded must still receive the live camera and the presenter's layout.
+        await host.click('#live-collapse');
+        await host.waitForSelector('#live-collapse[aria-expanded=false]');
+        assert.ok(await host.isHidden('#live-controls'));
+        await expectPreviewClosed(host);
       }
       await expectCamera(page);
       await expectLayout(page, 'square', 'large', true);
     }
     await host.waitForFunction(() => document.getElementById('live-count').textContent === '2');
+    assert.ok(await host.isHidden('#live-controls'));
+    await expectPreviewClosed(host);
+    await host.bringToFront();
+    await host.click('#live-collapse');
+    await host.waitForSelector('#live-collapse[aria-expanded=true]');
+    assert.ok(await host.isVisible('#live-controls'));
+    await expectPreview(host, 'square');
+    assert.ok(await host.evaluate(() => window.requests === 1 && window.cameraTrack.readyState === 'live'
+      && window.connections.length === 2 && window.connections.every(pc =>
+        pc.getSenders().some(sender => sender.track === window.cameraTrack))));
+    for (const page of watchers) await expectLayout(page, 'square', 'large', true);
     const viewer = watchers[0];
-    await viewer.bringToFront();
-    // Overriding shape alone must keep following the presenter's size and position.
-    assert.ok(await viewer.isHidden('#camera-menu'));
-    await openCameraSettings(viewer);
-    await viewer.click('#camera-menu [data-shape=round]');
-    await viewer.keyboard.press('Escape');
-    await viewer.waitForSelector('#camera-menu', { state: 'hidden' });
     await openCameraSettings(host);
     await host.click('#camera-menu [data-size=small]');
     await host.click('#camera-reset');
-    await host.keyboard.press('Escape');
-    await expectLayout(viewer, 'round', 'small');
-    await expectLayout(watchers[1], 'square', 'small');
-    const small = await viewer.locator('#camera').boundingBox();
-    await openCameraSettings(viewer);
-    await viewer.click('#camera-menu [data-size=medium]');
-    await viewer.click('#camera-move');
-    await viewer.waitForFunction(width => document.getElementById('camera').getBoundingClientRect().width > width, small.width);
+    for (const page of watchers) await expectLayout(page, 'square', 'small');
+    await host.click('#camera-move');
     const before = await viewer.locator('#camera').boundingBox();
-    await viewer.keyboard.press('ArrowLeft');
+    await host.keyboard.press('ArrowLeft');
     await viewer.waitForFunction(x => document.getElementById('camera').getBoundingClientRect().x < x, before.x);
+    await host.keyboard.press('Escape');
+    await viewer.waitForFunction(x => document.getElementById('camera').getBoundingClientRect().x === x, before.x);
+    // The camera is a passive overlay for every viewer. Only the presenter can move it.
+    await viewer.bringToFront();
     await dragToUpperLeft(viewer, '#camera');
-    await expectLayout(viewer, 'round', 'medium', true);
-    await expectLayout(watchers[1], 'square', 'small');
-    await openCameraSettings(viewer);
-    await viewer.click('#camera-follow');
     await expectLayout(viewer, 'square', 'small');
-    await viewer.click('#camera-toggle');
-    await viewer.waitForSelector('#camera', { state: 'hidden' });
-    assert.ok(await watchers[1].isVisible('#camera'));
-    await openCameraSettings(viewer);
-    await viewer.click('#camera-toggle');
-    await expectCamera(viewer);
     await viewer.click('#fullscreen');
     await viewer.waitForFunction(() => document.fullscreenElement?.contains(document.getElementById('camera')));
     await expectCamera(viewer);
@@ -322,8 +395,10 @@ for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split
       window.analyser.getFloatTimeDomainData(samples);
       return samples.some(value => Math.abs(value) > 0.005);
     });
+    await host.bringToFront();
     await host.click('#live-camera-toggle');
     await host.waitForFunction(() => window.cameraTrack.readyState === 'ended');
+    await expectPreviewClosed(host);
     for (const page of watchers) await page.waitForSelector('#camera', { state: 'hidden' });
     // A denied permission or a disconnected camera must leave the screen and microphone running.
     await host.evaluate(() => { window.denyCamera = true; });
@@ -331,22 +406,34 @@ for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split
     await host.getByText('Camera access is unavailable.').waitFor();
     assert.equal(await host.isChecked('#live-camera'), false);
     assert.ok(await host.isChecked('#live-microphone'));
+    await expectPreviewClosed(host);
     await host.evaluate(() => { window.denyCamera = false; });
     await host.click('#live-camera');
     await host.waitForSelector('#live-camera:checked');
     await host.click('#live-dialog [data-close-dialog]');
+    await expectPreview(host, 'square');
     await expectCamera(viewer);
     await host.evaluate(() => {
       window.cameraTrack.stop();
       window.cameraTrack.dispatchEvent(new Event('ended'));
     });
     await host.waitForSelector('#live-camera-toggle[aria-pressed=false]');
+    await expectPreviewClosed(host);
     await viewer.waitForSelector('#camera', { state: 'hidden' });
     assert.ok(await host.evaluate(() => window.micTrack.readyState === 'live' && window.displayTrack.readyState === 'live'));
     assert.ok(await viewer.evaluate(() => !document.getElementById('picture').muted));
+    // Force the popup fallback. Closing it manually folds both controls without stopping either device.
+    await host.evaluate(() => { Object.defineProperty(window, 'documentPictureInPicture', { value: undefined }); });
     await host.click('#live-camera-toggle');
+    await expectPreview(host, 'square');
+    await host.evaluate(() => window.previewWindow().close());
+    await host.waitForSelector('#live-collapse[aria-expanded=false]');
+    assert.ok(await host.isHidden('#live-controls'));
+    assert.ok(await host.evaluate(() => window.micTrack.readyState === 'live' && window.cameraTrack.readyState === 'live'));
     await expectCamera(viewer);
     await expectLayout(viewer, 'square', 'small');
+    await host.click('#live-collapse');
+    await expectPreview(host, 'square');
     await host.click('#live-mute');
     await host.waitForFunction(() => window.micTrack.readyState === 'ended');
     await host.waitForFunction(() => window.connections.every(pc =>
@@ -355,6 +442,8 @@ for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split
     await host.waitForFunction(() => document.getElementById('live-count').textContent === '1');
     await expectCamera(viewer);
     await host.click('#live-end');
+    await expectPreviewClosed(host);
+    assert.ok(await host.isHidden('#live-collapse'));
     await viewer.getByText('The presentation has ended.').waitFor();
     assert.ok(await viewer.isHidden('#camera'));
     assert.ok(await host.evaluate(() => window.displayTrack.readyState === 'ended' && window.cameraTrack.readyState === 'ended'));

@@ -5,26 +5,37 @@
 #live-room { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; margin-block: 16px; }
 #live-room > * { margin: 0; }
 #live-room label { cursor: pointer; font-weight: 600; }
-#live-controls {
+#live-dock {
   position: fixed; inset-block-end: 16px; inset-inline-end: 16px; display: flex; align-items: center;
   color: #fff; background: #14182d; border: 1px solid #ffffff40; border-radius: 12px;
-  padding: 3px; box-shadow: 0 6px 20px #01041c55; z-index: 1000;
+  padding: 3px; box-shadow: 0 6px 20px #01041c55; z-index: 1000; max-width: calc(100vw - 16px);
 }
-#live-controls button { display: flex; align-items: center; gap: 8px; border-radius: 9px; padding: 0 12px;
+#live-controls { display: flex; min-width: 0; flex-wrap: wrap; }
+#live-dock button { display: flex; justify-content: center; align-items: center; gap: 8px; border-radius: 9px; padding: 0 12px;
   min-width: 42px; min-height: 42px; color: inherit; border: 0; background: transparent; font-size: 13px; font-weight: 650; }
-#live-controls button:hover { background: #ffffff1f; }
-#live-controls svg { width: 18px; height: 18px; }
+#live-dock button:hover { background: #ffffff1f; }
+#live-dock svg { width: 18px; height: 18px; }
+#live-dock #live-collapse { position: relative; color: #c4cbe0; }
+#live-collapse[aria-expanded=true]::before { content: ""; position: absolute; inset-inline-start: 0;
+  height: 70%; width: 1px; background: #ffffff26; }
+#live-collapse[aria-expanded=false]::after { content: ""; position: absolute; top: 4px; inset-inline-end: 4px;
+  width: 6px; height: 6px; background: #ff6973; border-radius: 50%; }
+#live-collapse[aria-expanded=false]:dir(ltr) svg, #live-collapse[aria-expanded=true]:dir(rtl) svg { transform: scaleX(-1); }
+#live-preview-error { position: absolute; inset-block-end: calc(100% + 8px); inset-inline-end: 0;
+  width: min(20rem, 90vw); margin: 0; padding: 10px 14px; background: #14182d; border-radius: 10px;
+  color: #ffda8b; font-size: 14px; }
 #live-details::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #ff6973; }
 #live-count { color: #ffda8b; font-variant-numeric: tabular-nums; }
 #live-controls #live-end { color: #ffa9af; }
 #live-controls button[aria-pressed=true] { color: #91e9c1; }
 #live-mute[aria-pressed=true] .mic-off, #live-camera-toggle[aria-pressed=true] .camera-off { display: none; }
-#live-button[hidden], #live-controls[hidden], #live-dialog [hidden] { display: none; }
+#live-button[hidden], #live-dock[hidden], #live-controls[hidden], #live-dialog [hidden] { display: none; }
 @media (max-width: 1340px) {
   #live-button .je-action-label { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 }
 @media (max-width: 600px) {
-  #live-controls { inset-block-end: 8px; inset-inline-end: 8px; }
+  #live-dock { inset-block-end: 8px; inset-inline-end: 8px; }
+  #live-dock button { padding-inline: 6px; gap: 5px; }
 }
 #camera-placement { position: fixed; inset: 0; z-index: 1100; cursor: crosshair; background: #070a1b26; }
 #camera-position { position: fixed; display: grid; place-items: center; padding: 0; color: white;

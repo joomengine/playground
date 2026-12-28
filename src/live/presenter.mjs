@@ -1,6 +1,7 @@
 import { loadLiveConfiguration } from '../live-config.mjs';
 import { t } from '../i18n.mjs';
 import { mountCameraControls } from './camera-controls.mjs';
+import { createCameraPreview } from './camera-preview.mjs';
 import { startPresentation } from './session.mjs';
 import { messageKey, viewerLink } from './invitation.mjs';
 
@@ -11,11 +12,17 @@ export async function mountPresenter({ baseURL, openDialog }) {
   const dialog = el('dialog');
   const preview = el('preview');
   const open = () => openDialog('live-dialog');
-  let controller, handle, state, notice;
+  let controller, handle, state, notice, folded = false;
+  const collapse = el('collapse');
+  const cameraPreview = createCameraPreview(() => {
+    folded = true;
+    render();
+  });
   const cameraControls = mountCameraControls({ onChange: layout => handle?.setCameraLayout(layout) });
+  const camera = { name: 'camera', button: 'camera-toggle', method: 'setCamera', error: 'live.cameraError' };
   const devices = [
     { name: 'microphone', button: 'mute', method: 'setMicrophone', error: 'live.micError' },
-    { name: 'camera', button: 'camera-toggle', method: 'setCamera', error: 'live.cameraError' },
+    camera,
   ];
 
   function clearLink() {
@@ -23,12 +30,27 @@ export async function mountPresenter({ baseURL, openDialog }) {
     el('link').hidden = true;
   }
 
+  function renderControls() {
+    el('dock').hidden = !handle;
+    el('controls').hidden = !handle || folded;
+    collapse.setAttribute('aria-expanded', String(!folded));
+    const key = folded ? 'live.expandControls' : 'live.collapseControls';
+    collapse.dataset.i18nTitle = collapse.dataset.i18nAriaLabel = key;
+    collapse.title = t(key);
+    collapse.setAttribute('aria-label', collapse.title);
+    const available = Boolean(handle && !folded && state?.camera);
+    cameraControls.update(available, state?.cameraLayout);
+    if (available) cameraPreview.update(state.cameraStream, state.cameraLayout.shape);
+    else if (!handle || folded || !camera.busy) cameraPreview.close();
+    el('preview-error').hidden = !available || !cameraPreview.blocked;
+  }
+
   function render() {
     const pending = Boolean(controller && !handle);
     const viewers = state?.viewers || 0;
     el('intro').hidden = Boolean(handle);
     el('start').hidden = Boolean(controller);
-    el('room').hidden = el('copy').hidden = el('controls').hidden = !handle;
+    el('room').hidden = el('copy').hidden = !handle;
     el('stop').hidden = !controller;
     el('stop').firstElementChild.textContent = t(pending ? 'action.cancel' : 'live.stop');
     el('button').toggleAttribute('data-active', Boolean(handle));
@@ -40,8 +62,8 @@ export async function mountPresenter({ baseURL, openDialog }) {
       el(button).setAttribute('aria-pressed', String(enabled));
       el(name).disabled = el(button).disabled = busy || !navigator.mediaDevices?.getUserMedia;
     }
-    cameraControls.update(Boolean(handle && state?.camera), state?.cameraLayout);
-    // Only show the local preview before guests arrive. Avoid showing a recursive screen share.
+    renderControls();
+    // The setup dialog previews the shared screen only until guests arrive.
     const source = handle && !state?.participants && dialog.open ? state?.stream : null;
     if (preview.srcObject !== source) preview.srcObject = source;
     preview.hidden = !source;
@@ -55,6 +77,7 @@ export async function mountPresenter({ baseURL, openDialog }) {
   function stop() {
     const active = controller;
     controller = handle = state = notice = null;
+    folded = false;
     for (const device of devices) device.busy = false;
     active?.abort();
     render();
@@ -89,9 +112,14 @@ export async function mountPresenter({ baseURL, openDialog }) {
     const session = handle;
     notice = null;
     device.busy = true;
+    const enabling = !state[device.name];
+    if (device === camera && enabling) folded = false;
     render();
-    try { await session[device.method](!state[device.name]); }
-    catch {
+    try {
+      const change = session[device.method](enabling);
+      if (device === camera && enabling) void cameraPreview.open().then(renderControls);
+      await change;
+    } catch {
       if (handle === session) {
         notice = device.error;
         if (!dialog.open) open();
@@ -105,6 +133,12 @@ export async function mountPresenter({ baseURL, openDialog }) {
   el('button').addEventListener('click', () => { open(); render(); });
   el('details').addEventListener('click', () => { open(); render(); });
   el('start').addEventListener('click', begin);
+  collapse.addEventListener('click', () => {
+    if (!handle) return;
+    folded = !folded;
+    if (!folded && (state.camera || camera.busy)) void cameraPreview.open().then(renderControls);
+    renderControls();
+  });
   for (const device of devices) {
     el(device.name).addEventListener('change', () => toggle(device));
     el(device.button).addEventListener('click', () => toggle(device));

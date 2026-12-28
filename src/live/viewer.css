@@ -18,17 +18,9 @@ button, #back { background: #1c2546; border: 1px solid #ffffff42; border-radius:
 main { position: relative; display: grid; place-items: center; min-height: 0; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 video { width: 100%; height: 100%; object-fit: contain; background: #000; }
 #camera-frame { position: fixed; inset: auto; overflow: visible; border: 0; margin: 0; padding: 0; background: transparent; }
-#camera-frame[hidden], #camera-settings[hidden] { display: none; }
+#camera-frame { pointer-events: none; }
+#camera-frame[hidden] { display: none; }
 #camera { display: block; object-fit: cover; }
-#camera-settings { width: 40px; height: 40px; padding: 8px; border-radius: 50%; color: #fff; }
-#camera-settings svg { display: block; width: 100%; height: 100%; }
-#camera-frame #camera-settings {
-  position: absolute; right: 2%; bottom: 2%; width: min(40px, 48%); height: min(40px, 48%);
-  padding: 5px; background: #10152ee6; box-shadow: 0 2px 6px #0005;
-}
-@media (hover: hover) {
-  #camera-frame:not(:hover, :focus-within) #camera-settings[aria-expanded=false] { opacity: 0; pointer-events: none; }
-}
 section { max-width: 38rem; padding: 24px; text-align: center; }
 p { color: #d6dcf4; margin: 0 0 1.2rem; }
 #sound, #retry { color: #1b1732; background: #ffcf7c; }

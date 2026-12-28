@@ -16,6 +16,7 @@ class Track {
 class Stream {
   constructor(...tracks) { this.tracks = tracks; }
   addTrack(track) { this.tracks.push(track); }
+  removeTrack(track) { this.tracks = this.tracks.filter(item => item !== track); }
   getTracks() { return this.tracks; }
   getVideoTracks() { return this.tracks.filter(track => track.kind === 'video'); }
   getAudioTracks() { return this.tracks.filter(track => track.kind === 'audio'); }
@@ -349,6 +350,46 @@ test('an idle room keeps its socket open with Worker pings until stopped', async
   assert.deepEqual(ws.sent.slice(1), ['ping', { type: 'end' }]);
 });
 
+test('presenter preview reuses the outgoing camera before and after viewers join', async t => {
+  const { options, devices, sockets, peers, state, screen } = browser(t);
+  const opening = startPresentation(options);
+  await flush();
+  const [ws] = sockets;
+  ws.ready();
+  const host = await opening;
+  assert.equal(state().cameraStream, null);
+  const captures = [];
+  devices.getUserMedia = async () => {
+    const video = new Track('video'), audio = new Track('audio');
+    const source = new Stream(audio, video);
+    captures.push({ source, video, audio });
+    return source;
+  };
+  await host.setCamera(true);
+  const { source, video, audio } = captures[0];
+  assert.equal(state().cameraStream, source);
+  assert.deepEqual(source.getTracks(), [video]);
+  assert.equal(audio.readyState, 'ended');
+  assert.deepEqual(state().stream.getTracks(), [screen]);
+  const layout = { shape: 'square', size: 'large', x: 0.25, y: 0 };
+  host.setCameraLayout(layout);
+  ws.message({ type: 'joined', id: 'guest' });
+  peers[0].state('connected');
+  await host.setCamera(true);
+  assert.equal(captures.length, 1);
+  assert.equal(state().cameraStream, source);
+  assert.equal(peers[0].slots[2].sender.track, video);
+  await host.setCamera(false);
+  assert.equal(state().cameraStream, null);
+  assert.equal(video.readyState, 'ended');
+  await host.setCamera(true);
+  assert.equal(state().cameraStream, captures[1].source);
+  assert.deepEqual(state().cameraLayout, layout);
+  host.stop();
+  assert.equal(state().cameraStream, null);
+  assert.equal(captures[1].video.readyState, 'ended');
+});
+
 test('camera is independent of narration, follows late joins and releases on unplug or stop', async t => {
   const { options, devices, sockets, peers, screen, state } = browser(t);
   const opening = startPresentation(options);
@@ -381,6 +422,7 @@ test('camera is independent of narration, follows late joins and releases on unp
   camera.end();
   await flush();
   assert.equal(state().camera, false);
+  assert.equal(state().cameraStream, null);
   assert.equal(state().microphone, true);
   for (const peer of peers) {
     assert.equal(peer.indicator.sent.at(-1), 'off');
@@ -410,12 +452,14 @@ test('camera failures and cancelled requests cannot stop the screen or leak a de
   peers[0].state('connected');
   devices.getUserMedia = async () => { throw new Error('denied'); };
   await assert.rejects(host.setCamera(true), { code: 'camera' });
+  assert.equal(state().cameraStream, null);
   const camera = new Track('video');
   devices.getUserMedia = async () => new Stream(camera);
   peers[0].slots[2].sender.replaceTrack = async () => { throw new Error('replacement failed'); };
   await assert.rejects(host.setCamera(true), { code: 'camera' });
   assert.equal(camera.readyState, 'ended');
   assert.equal(state().camera, false);
+  assert.equal(state().cameraStream, null);
   assert.equal(state().phase, 'live');
   assert.equal(screen.readyState, 'live');
   for (const cancel of [() => host.setCamera(false), () => host.stop()]) {
@@ -427,6 +471,7 @@ test('camera failures and cancelled requests cannot stop the screen or leak a de
     await pending;
     assert.equal(late.readyState, 'ended');
     assert.equal(state().camera, false);
+    assert.equal(state().cameraStream, null);
   }
 });
 

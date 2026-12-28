@@ -31,7 +31,7 @@ function openSession(presenting, { config, room, token, onState = () => {}, sign
       || (presenting && !globalThis.navigator?.mediaDevices?.getDisplayMedia)) throw failure('unsupported');
   const url = signalingURL(config.endpoint, room);
   const peers = new Map();
-  let stream, screen, cameraStream, cameraVisible = false;
+  let stream, screen, cameraStream = null, cameraVisible = false;
   let cameraLayout = DEFAULT_CAMERA_LAYOUT;
   const microphone = optionalDevice('microphone', { audio: true, video: false }, (peer, track) => peer.setMicrophone(track));
   const camera = optionalDevice('camera', {
@@ -53,7 +53,7 @@ function openSession(presenting, { config, room, token, onState = () => {}, sign
     // Hide any on-screen invitation before the first offer, including during ICE setup.
     onState({ phase, viewers: presenting ? viewers : 0, participants: presenting ? peers.size : 0,
       stream: stream ?? null, microphone: Boolean(microphone.track), camera: Boolean(camera.track),
-      cameraStream: cameraVisible ? cameraStream ?? null : null, cameraLayout, error });
+      cameraStream: presenting ? camera.stream : (cameraVisible ? cameraStream : null), cameraLayout, error });
   }
 
   function finish(code) {
@@ -207,13 +207,14 @@ function openSession(presenting, { config, room, token, onState = () => {}, sign
   // Keep device requests independent. A cancelled picker can resolve after a
   // room ends or a newer request succeeds. Never attach that stale stream.
   function optionalDevice(name, constraints, replace) {
-    let track = null, request = 0;
+    let track = null, deviceStream = null, request = 0;
 
     function release() {
       if (!track) return;
       track.onended = null;
       track.stop();
       track = null;
+      deviceStream = null;
     }
 
     async function set(enabled) {
@@ -235,7 +236,14 @@ function openSession(presenting, { config, room, token, onState = () => {}, sign
           stopTracks(source);
           throw failure(name);
         }
-        for (const other of source.getTracks()) if (other !== selected) other.stop();
+        // Reuse the original capture for self-view. Only the selected track
+        // belongs in the preview, even if a device returns extra tracks.
+        for (const other of source.getTracks()) {
+          if (other === selected) continue;
+          other.stop();
+          source.removeTrack(other);
+        }
+        deviceStream = source;
         track = selected;
         track.onended = () => { void set(false); };
         await Promise.all([...peers.values()].map(peer => replace(peer, selected)));
@@ -247,7 +255,7 @@ function openSession(presenting, { config, room, token, onState = () => {}, sign
       }
     }
 
-    return { get track() { return track; }, set, release };
+    return { get track() { return track; }, get stream() { return deviceStream; }, set, release };
   }
 
   if (signal?.aborted) throw failure('ended');
