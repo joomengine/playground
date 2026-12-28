@@ -97,6 +97,15 @@ test('another ordinary browser tab attaches to the active runtime before conside
   assert.equal(calls.countdown, 0);
 });
 
+test('leaving Live opens the landing page without attaching, resuming or starting a site', async () => {
+  const active = { token: 'runtime_view_token_12345678', storageKey: 'live', path: '/' };
+  for (const siteFeatures of [{}, { deployments: false }]) {
+    const { calls } = await initialize({ url: base + '?start=0&from=live', active, saved: true,
+      siteFeatures, siteDefaults: { immediate: true } });
+    assert.deepEqual(calls, { launch: [], attach: [], countdown: 0, errors: [] });
+  }
+});
+
 test('a stale discovery marker can only resume the saved live site', async () => {
   const { calls } = await initialize({ saved: true, active: { token: 'runtime_view_token_12345678', storageKey: 'live', path: '/' }, attachFailure: true });
   assert.equal(calls.attach.length, 1);

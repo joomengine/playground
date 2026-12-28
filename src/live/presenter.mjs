@@ -10,7 +10,11 @@ export async function mountPresenter({ baseURL, openDialog }) {
   const dialog = el('dialog');
   const preview = el('preview');
   const open = () => openDialog('live-dialog');
-  let controller, handle, state, notice, micBusy = false;
+  let controller, handle, state, notice;
+  const devices = [
+    { name: 'microphone', button: 'mute', method: 'setMicrophone', error: 'live.micError' },
+    { name: 'camera', button: 'camera-toggle', method: 'setCamera', error: 'live.cameraError' },
+  ];
 
   function clearLink() {
     el('link').value = '';
@@ -28,9 +32,12 @@ export async function mountPresenter({ baseURL, openDialog }) {
     el('button').toggleAttribute('data-active', Boolean(handle));
     el('count').textContent = String(viewers);
     el('status').textContent = viewers ? t('live.audience', { count: viewers }) : t('live.waiting');
-    el('microphone').checked = Boolean(state?.microphone);
-    el('mute').setAttribute('aria-pressed', String(Boolean(state?.microphone)));
-    el('microphone').disabled = el('mute').disabled = micBusy || !navigator.mediaDevices?.getUserMedia;
+    for (const { name, button, busy } of devices) {
+      const enabled = Boolean(state?.[name]);
+      el(name).checked = enabled;
+      el(button).setAttribute('aria-pressed', String(enabled));
+      el(name).disabled = el(button).disabled = busy || !navigator.mediaDevices?.getUserMedia;
+    }
     // Only show the local preview before guests arrive. Avoid showing a recursive screen share.
     const source = handle && !state?.participants && dialog.open ? state?.stream : null;
     if (preview.srcObject !== source) preview.srcObject = source;
@@ -45,7 +52,7 @@ export async function mountPresenter({ baseURL, openDialog }) {
   function stop() {
     const active = controller;
     controller = handle = state = notice = null;
-    micBusy = false;
+    for (const device of devices) device.busy = false;
     active?.abort();
     render();
   }
@@ -74,20 +81,20 @@ export async function mountPresenter({ baseURL, openDialog }) {
     }
   }
 
-  async function toggleMicrophone() {
-    if (!handle || micBusy) return;
+  async function toggle(device) {
+    if (!handle || device.busy) return;
     const session = handle;
     notice = null;
-    micBusy = true;
+    device.busy = true;
     render();
-    try { await session.setMicrophone(!state.microphone); }
+    try { await session[device.method](!state[device.name]); }
     catch {
       if (handle === session) {
-        notice = 'live.micError';
+        notice = device.error;
         if (!dialog.open) open();
       }
     } finally {
-      if (handle === session) { micBusy = false; render(); }
+      if (handle === session) { device.busy = false; render(); }
     }
   }
 
@@ -95,8 +102,10 @@ export async function mountPresenter({ baseURL, openDialog }) {
   el('button').addEventListener('click', () => { open(); render(); });
   el('details').addEventListener('click', () => { open(); render(); });
   el('start').addEventListener('click', begin);
-  el('microphone').addEventListener('change', toggleMicrophone);
-  el('mute').addEventListener('click', toggleMicrophone);
+  for (const device of devices) {
+    el(device.name).addEventListener('change', () => toggle(device));
+    el(device.button).addEventListener('click', () => toggle(device));
+  }
   el('stop').addEventListener('click', () => { stop(); dialog.close(); });
   el('end').addEventListener('click', () => { stop(); dialog.close(); });
   el('copy').addEventListener('click', async () => {

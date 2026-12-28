@@ -68,6 +68,31 @@ async function fixture(t, name) {
   return { open, config, url: server.url, errors };
 }
 
+async function returnToPlayground(page, url, button) {
+  await page.click(button);
+  await page.waitForSelector('html[data-mounted]');
+  const landing = new URL(page.url());
+  assert.equal(landing.origin + landing.pathname, url);
+  assert.deepEqual(Object.fromEntries(landing.searchParams), { start: '0', from: 'live' });
+  assert.equal(landing.hash, '');
+}
+
+async function expectCamera(page) {
+  await page.waitForSelector('#camera');
+  await page.waitForFunction(() => {
+    const camera = document.getElementById('camera');
+    return camera.videoWidth > 0 && camera.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA;
+  });
+  assert.ok(await page.evaluate(() => {
+    const screen = document.getElementById('picture');
+    const camera = document.getElementById('camera');
+    return camera.muted && camera.srcObject.getTracks().length === 1
+      && screen.srcObject.getVideoTracks().length === 1
+      && screen.videoWidth / screen.videoHeight > 1.8 && camera.videoWidth / camera.videoHeight < 1.5
+      && !window.mediaRequested;
+  }));
+}
+
 for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split(',')) {
   test(`${name}: watch-only presentations handle disabled forks, expired links and rejected screen capture`, { timeout: 60_000 }, async t => {
     const { open, config, url, errors } = await fixture(t, name);
@@ -75,11 +100,19 @@ for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split
     await page.goto(url + 'live.html#bad');
     await page.getByText('This invitation is invalid or has expired.').waitFor();
     assert.equal(page.url(), url + 'live.html');
+    await returnToPlayground(page, url, '#back');
+    const link = url + 'live.html?test#' + 'a'.repeat(32) + '.' + 'b'.repeat(64);
+    const offline = await open();
+    await offline.addInitScript(() => {
+      window.WebSocket = class { constructor() { throw new Error('Offline'); } };
+    });
+    await offline.goto(link);
+    await offline.waitForSelector('#retry');
+    await returnToPlayground(offline, url, '#back');
     config.enabled = false;
-    await page.goto(url + 'live.html?test#' + 'a'.repeat(32) + '.' + 'b'.repeat(64));
+    await page.goto(link);
     await page.getByText('Live presentations are unavailable.').waitFor();
-    await page.goto(url);
-    await page.waitForSelector('html[data-mounted]');
+    await returnToPlayground(page, url, '#back');
     assert.ok(await page.isHidden('#live-button'));
     config.enabled = true;
     await page.addInitScript(() => {
@@ -93,7 +126,7 @@ for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split
     assert.deepEqual(errors, []);
   });
 
-  test(`${name}: two viewers receive real WebRTC video through a local Live Worker signaling room`, { timeout: 90_000 }, async t => {
+  test(`${name}: two viewers receive WebRTC screen, camera and audio through a local Live Worker signaling room`, { timeout: 90_000 }, async t => {
     const { open, url, errors } = await fixture(t, name);
     const host = await open();
     await host.addInitScript(() => {
@@ -104,23 +137,39 @@ for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split
       };
       // Substitute only user-owned hardware and the OS picker. No camera, microphone or desktop is accessed.
       Object.defineProperty(navigator, 'clipboard', { value: { writeText: async link => { window.invite = link; } } });
-      Object.defineProperty(navigator.mediaDevices, 'getDisplayMedia', { value: async options => {
-        if (options.audio !== false) throw new Error('Unexpected display audio');
+      function videoStream(width, height, color) {
         const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
         const context = canvas.getContext('2d');
+        const stream = canvas.captureStream(15);
+        const [track] = stream.getVideoTracks();
         let x = 0;
-        window.draw = setInterval(() => {
-          context.fillStyle = '#197247';
+        const timer = setInterval(() => {
+          if (track.readyState === 'ended') return clearInterval(timer);
+          context.fillStyle = color;
           context.fillRect(0, 0, canvas.width, canvas.height);
           context.fillStyle = '#fff';
-          context.fillRect(x++ % 290, 0, 10, 10);
+          context.fillRect(x++ % width, 0, 10, 10);
         }, 70);
-        const stream = canvas.captureStream(15);
+        return stream;
+      }
+      Object.defineProperty(navigator.mediaDevices, 'getDisplayMedia', { value: async options => {
+        if (options.audio !== false) throw new Error('Unexpected display audio');
+        const stream = videoStream(300, 150, '#197247');
         window.displayTrack = stream.getVideoTracks()[0];
         return stream;
       } });
+      window.requests = 0;
       Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: async options => {
-        if (options.video !== false || !options.audio) throw new Error('Unexpected camera');
+        window.requests++;
+        if (options.video && options.audio === false) {
+          if (window.denyCamera) throw new DOMException('Denied', 'NotAllowedError');
+          const stream = videoStream(160, 120, '#851137');
+          window.cameraTrack = stream.getVideoTracks()[0];
+          return stream;
+        }
+        if (options.video !== false || !options.audio) throw new Error('Unexpected media request');
         window.context = new AudioContext();
         const output = window.context.createMediaStreamDestination();
         const source = window.context.createOscillator();
@@ -141,7 +190,8 @@ for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split
     const link = await host.evaluate(() => window.invite);
     assert.equal(link.split('#')[0], url + 'live.html');
     assert.match(new URL(link).hash, /^#[a-f0-9]{32}\.[a-f0-9]{64}$/);
-    assert.equal(await host.evaluate(() => window.micTrack), undefined);
+    assert.equal(await host.evaluate(() => window.requests), 0);
+    assert.equal(await host.isChecked('#live-camera'), false);
     await host.click('#live-dialog [data-close-dialog]');
     const watchers = [await open(), await open()];
     for (const page of watchers) {
@@ -152,47 +202,101 @@ for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split
           { value: () => { window.mediaRequested = true; throw new Error('Viewer may not capture'); } });
       });
       await page.goto(link);
-      await page.waitForFunction(() => document.querySelector('video').videoWidth > 0, null, { timeout: 25_000 });
-      assert.ok(await page.evaluate(() => !window.mediaRequested && document.querySelector('video').muted));
+      await page.waitForFunction(() => document.getElementById('picture').videoWidth > 0, null, { timeout: 25_000 });
+      assert.ok(await page.evaluate(() => !window.mediaRequested && document.getElementById('picture').muted));
       assert.equal(page.url(), url + 'live.html');
       assert.ok(!requests.some(r => /(?:__site|app\.mjs|\.wasm|manifest\.json|#)/.test(r)));
+      // Enable the camera mid-session. The second viewer joins with it already on.
+      if (page === watchers[0]) {
+        assert.ok(await page.isHidden('#camera'));
+        await host.click('#live-camera-toggle');
+        await host.waitForSelector('#live-camera-toggle[aria-pressed=true]');
+        assert.equal(await host.evaluate(() => window.requests), 1);
+      }
+      await expectCamera(page);
     }
     await host.waitForFunction(() => document.getElementById('live-count').textContent === '2');
+    const viewer = watchers[0];
+    await viewer.bringToFront();
+    const corner = await viewer.locator('#camera').boundingBox();
+    await viewer.locator('#camera-move').press('Enter');
+    await viewer.waitForFunction(({ x, y }) => {
+      const next = document.getElementById('camera').getBoundingClientRect();
+      return Math.abs(next.x - x) > 20 || Math.abs(next.y - y) > 20;
+    }, corner);
+    await viewer.click('#camera-toggle');
+    await viewer.waitForSelector('#camera', { state: 'hidden' });
+    assert.ok(await watchers[1].isVisible('#camera'));
+    await viewer.click('#camera-toggle');
+    await expectCamera(viewer);
+    await viewer.click('#fullscreen');
+    await viewer.waitForFunction(() => document.fullscreenElement?.contains(document.getElementById('camera')));
+    await expectCamera(viewer);
+    await viewer.click('#fullscreen');
+    await viewer.waitForFunction(() => !document.fullscreenElement);
     await host.click('#live-mute');
     await host.waitForSelector('#live-mute[aria-pressed=true]');
     assert.deepEqual(await host.evaluate(() => window.connections.map(pc =>
       pc.getSenders().some(sender => sender.track === window.micTrack))), [true, true]);
     for (const page of watchers) {
-      assert.equal(await page.evaluate(() => document.querySelector('video').srcObject.getAudioTracks().length), 1);
+      assert.equal(await page.evaluate(() => document.getElementById('picture').srcObject.getAudioTracks().length), 1);
     }
     // Chromium provides an audio clock without a physical output. Check decoded samples there too.
-    if (name === 'chromium') await watchers[0].evaluate(() => {
+    if (name === 'chromium') await viewer.evaluate(() => {
       document.querySelector('#sound').addEventListener('click', () => {
         const context = window.audioContext = new AudioContext();
-        const input = context.createMediaStreamSource(document.querySelector('video').srcObject);
+        const input = context.createMediaStreamSource(document.getElementById('picture').srcObject);
         const analyser = window.analyser = context.createAnalyser();
         input.connect(analyser);
         void context.resume();
       }, { once: true });
     });
-    await watchers[0].click('#sound');
-    assert.ok(await watchers[0].evaluate(() => !document.querySelector('video').muted));
-    if (name === 'chromium') await watchers[0].waitForFunction(() => {
+    await viewer.click('#sound');
+    assert.ok(await viewer.evaluate(() => !document.getElementById('picture').muted));
+    if (name === 'chromium') await viewer.waitForFunction(() => {
       const samples = new Float32Array(window.analyser.fftSize);
       window.analyser.getFloatTimeDomainData(samples);
       return samples.some(value => Math.abs(value) > 0.005);
     });
+    await host.click('#live-camera-toggle');
+    await host.waitForFunction(() => window.cameraTrack.readyState === 'ended');
+    for (const page of watchers) await page.waitForSelector('#camera', { state: 'hidden' });
+    // A denied permission or a disconnected camera must leave the screen and microphone running.
+    await host.evaluate(() => { window.denyCamera = true; });
+    await host.click('#live-camera-toggle');
+    await host.getByText('Camera access is unavailable.').waitFor();
+    assert.equal(await host.isChecked('#live-camera'), false);
+    assert.ok(await host.isChecked('#live-microphone'));
+    await host.evaluate(() => { window.denyCamera = false; });
+    await host.click('#live-camera');
+    await host.waitForSelector('#live-camera:checked');
+    await host.click('#live-dialog [data-close-dialog]');
+    await expectCamera(viewer);
+    await host.evaluate(() => {
+      window.cameraTrack.stop();
+      window.cameraTrack.dispatchEvent(new Event('ended'));
+    });
+    await host.waitForSelector('#live-camera-toggle[aria-pressed=false]');
+    await viewer.waitForSelector('#camera', { state: 'hidden' });
+    assert.ok(await host.evaluate(() => window.micTrack.readyState === 'live' && window.displayTrack.readyState === 'live'));
+    assert.ok(await viewer.evaluate(() => !document.getElementById('picture').muted));
+    await host.click('#live-camera-toggle');
+    await expectCamera(viewer);
     await host.click('#live-mute');
     await host.waitForFunction(() => window.micTrack.readyState === 'ended');
     await host.waitForFunction(() => window.connections.every(pc =>
       pc.getSenders().every(sender => sender.track !== window.micTrack)));
-    await watchers[1].click('#leave');
+    await returnToPlayground(watchers[1], url, '#leave');
     await host.waitForFunction(() => document.getElementById('live-count').textContent === '1');
+    await expectCamera(viewer);
     await host.click('#live-end');
-    await watchers[0].getByText('The presentation has ended.').waitFor();
-    assert.equal(await host.evaluate(() => window.displayTrack.readyState), 'ended');
+    await viewer.getByText('The presentation has ended.').waitFor();
+    assert.ok(await viewer.isHidden('#camera'));
+    assert.ok(await host.evaluate(() => window.displayTrack.readyState === 'ended' && window.cameraTrack.readyState === 'ended'));
+    await returnToPlayground(viewer, url, '#back');
     await watchers[1].goto(link);
     await watchers[1].getByText('This invitation is invalid or has expired.').waitFor();
+    assert.ok(await watchers[1].isVisible('#back'));
     assert.deepEqual(errors, []);
   });
 }

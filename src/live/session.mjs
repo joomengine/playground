@@ -30,7 +30,12 @@ function openSession(presenting, { config, room, token, onState = () => {}, sign
       || (presenting && !globalThis.navigator?.mediaDevices?.getDisplayMedia)) throw failure('unsupported');
   const url = signalingURL(config.endpoint, room);
   const peers = new Map();
-  let stream, screen, microphone, microphoneRequest = 0;
+  let stream, screen, cameraStream, cameraVisible = false;
+  const microphone = optionalDevice('microphone', { audio: true, video: false }, (peer, track) => peer.setMicrophone(track));
+  const camera = optionalDevice('camera', {
+    audio: false,
+    video: { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15, max: 15 } },
+  }, (peer, track) => peer.setCamera(track));
   let socket, timeout, heartbeat, iceServers, ready = false, closed = false;
   let resolve, reject;
   const started = new Promise((accept, decline) => { resolve = accept; reject = decline; });
@@ -45,7 +50,8 @@ function openSession(presenting, { config, room, token, onState = () => {}, sign
     if (closed) phase = error ? 'error' : 'ended';
     // Hide any on-screen invitation before the first offer, including during ICE setup.
     onState({ phase, viewers: presenting ? viewers : 0, participants: presenting ? peers.size : 0,
-      stream: stream ?? null, microphone: Boolean(microphone), error });
+      stream: stream ?? null, microphone: Boolean(microphone.track), camera: Boolean(camera.track),
+      cameraStream: cameraVisible ? cameraStream ?? null : null, error });
   }
 
   function finish(code) {
@@ -56,7 +62,13 @@ function openSession(presenting, { config, room, token, onState = () => {}, sign
     signal?.removeEventListener('abort', stop);
     globalThis.removeEventListener?.('pagehide', stop);
     if (screen) screen.onended = null;
-    if (microphone) { microphone.onended = null; microphone.stop(); microphone = null; }
+    microphone.release();
+    camera.release();
+    if (cameraStream) {
+      cameraStream.getVideoTracks()[0].onended = null;
+      stopTracks(cameraStream);
+      cameraStream = null;
+    }
     stopTracks(stream);
     stream = null;
     for (const peer of peers.values()) peer.close();
@@ -89,13 +101,23 @@ function openSession(presenting, { config, room, token, onState = () => {}, sign
     if (peers.has(id)) return;
     try {
       peers.set(id, createPeer({
-        iceServers, screen, microphone,
+        iceServers, screen, microphone: microphone.track, camera: camera.track,
         send: message => send(presenting ? { ...message, id } : message),
         onState: () => publish(),
         onFailure: () => removePeer(id, true),
-        onTrack(track) {
-          if (track.kind === 'video') track.onended = stop;
-          stream.addTrack(track);
+        onCameraState(visible) {
+          cameraVisible = visible;
+          publish();
+        },
+        onTrack(track, isCamera) {
+          if (isCamera) {
+            cameraStream = new MediaStream();
+            cameraStream.addTrack(track);
+            track.onended = () => { cameraStream = null; publish(); };
+          } else {
+            if (track.kind === 'video') track.onended = stop;
+            stream.addTrack(track);
+          }
           publish();
         },
       }));
@@ -127,7 +149,7 @@ function openSession(presenting, { config, room, token, onState = () => {}, sign
       heartbeat = setInterval(() => {
         if (socket.readyState === WebSocket.OPEN) socket.send('ping');
       }, 30_000);
-      resolve({ room, token, stop, ...(presenting ? { setMicrophone } : {}) });
+      resolve({ room, token, stop, ...(presenting ? { setMicrophone: microphone.set, setCamera: camera.set } : {}) });
       publish();
       return;
     }
@@ -170,33 +192,50 @@ function openSession(presenting, { config, room, token, onState = () => {}, sign
     } catch { finish('capture'); }
   }
 
-  async function setMicrophone(enabled) {
-    if (closed) throw failure('ended');
-    const request = ++microphoneRequest;
-    if (!enabled) {
-      if (!microphone) return;
-      // Release the device immediately, even if a peer stalls during replacement.
-      microphone.onended = null;
-      microphone.stop();
-      microphone = null;
-      publish();
-      await Promise.allSettled([...peers.values()].map(peer => peer.setMicrophone(null)));
-      return;
+  // Keep device requests independent. A cancelled picker can resolve after a
+  // room ends or a newer request succeeds. Never attach that stale stream.
+  function optionalDevice(name, constraints, replace) {
+    let track = null, request = 0;
+
+    function release() {
+      if (!track) return;
+      track.onended = null;
+      track.stop();
+      track = null;
     }
-    if (microphone) return;
-    try {
-      const audio = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-      if (closed || request !== microphoneRequest) return stopTracks(audio);
-      [microphone] = audio.getAudioTracks();
-      if (!microphone || microphone.readyState === 'ended') { stopTracks(audio); microphone = null; throw failure('microphone'); }
-      microphone.onended = () => { void setMicrophone(false); };
-      await Promise.all([...peers.values()].map(peer => peer.setMicrophone(microphone)));
-      if (!closed && request === microphoneRequest) publish();
-    } catch {
-      if (closed || request !== microphoneRequest) return;
-      if (microphone) await setMicrophone(false);
-      throw failure('microphone');
+
+    async function set(enabled) {
+      if (closed) throw failure('ended');
+      const current = ++request;
+      if (!enabled) {
+        if (!track) return;
+        release();
+        publish();
+        await Promise.allSettled([...peers.values()].map(peer => replace(peer, null)));
+        return;
+      }
+      if (track) return;
+      try {
+        const source = await navigator.mediaDevices.getUserMedia(constraints);
+        if (closed || current !== request) return stopTracks(source);
+        const [selected] = constraints.audio ? source.getAudioTracks() : source.getVideoTracks();
+        if (!selected || selected.readyState === 'ended') {
+          stopTracks(source);
+          throw failure(name);
+        }
+        for (const other of source.getTracks()) if (other !== selected) other.stop();
+        track = selected;
+        track.onended = () => { void set(false); };
+        await Promise.all([...peers.values()].map(peer => replace(peer, selected)));
+        if (!closed && current === request) publish();
+      } catch {
+        if (closed || current !== request) return;
+        if (track) await set(false);
+        throw failure(name);
+      }
     }
+
+    return { get track() { return track; }, set, release };
   }
 
   if (signal?.aborted) throw failure('ended');
