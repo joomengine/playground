@@ -1,5 +1,6 @@
 import { loadLiveConfiguration } from '../live-config.mjs';
 import { t } from '../i18n.mjs';
+import { mountCameraControls } from './camera-controls.mjs';
 import { startPresentation } from './session.mjs';
 import { messageKey, viewerLink } from './invitation.mjs';
 
@@ -11,6 +12,7 @@ export async function mountPresenter({ baseURL, openDialog }) {
   const preview = el('preview');
   const open = () => openDialog('live-dialog');
   let controller, handle, state, notice;
+  const cameraControls = mountCameraControls({ onChange: layout => handle?.setCameraLayout(layout) });
   const devices = [
     { name: 'microphone', button: 'mute', method: 'setMicrophone', error: 'live.micError' },
     { name: 'camera', button: 'camera-toggle', method: 'setCamera', error: 'live.cameraError' },
@@ -38,6 +40,7 @@ export async function mountPresenter({ baseURL, openDialog }) {
       el(button).setAttribute('aria-pressed', String(enabled));
       el(name).disabled = el(button).disabled = busy || !navigator.mediaDevices?.getUserMedia;
     }
+    cameraControls.update(Boolean(handle && state?.camera), state?.cameraLayout);
     // Only show the local preview before guests arrive. Avoid showing a recursive screen share.
     const source = handle && !state?.participants && dialog.open ? state?.stream : null;
     if (preview.srcObject !== source) preview.srcObject = source;

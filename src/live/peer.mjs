@@ -1,12 +1,16 @@
+import { DEFAULT_CAMERA_LAYOUT, sameCameraLayout } from './camera-layout.mjs';
+
 /**
  * Each viewer has a single connection. Only the presenter offers, once.
  * Reserve the microphone and camera slots so toggles need no second SDP.
  * Their order in the offer is stable, even when track events arrive out of order.
  */
-export function createPeer({ iceServers, screen, microphone, camera, send, onTrack, onCameraState, onState, onFailure }) {
+export function createPeer({ iceServers, screen, microphone, camera, cameraLayout = DEFAULT_CAMERA_LAYOUT,
+  send, onTrack, onCameraState, onCameraLayout, onState, onFailure }) {
   const pc = new RTCPeerConnection({ iceServers });
   const pendingIce = [];
   let audio, webcam, indicator, closed = false, deadline, queue = Promise.resolve();
+  let announcedVisible, announcedLayout = DEFAULT_CAMERA_LAYOUT;
 
   function waitForConnection(ms) {
     clearTimeout(deadline);
@@ -18,7 +22,7 @@ export function createPeer({ iceServers, screen, microphone, camera, send, onTra
     closed = true;
     clearTimeout(deadline);
     pc.onicecandidate = pc.onconnectionstatechange = pc.ontrack = pc.ondatachannel = null;
-    if (indicator) indicator.onopen = indicator.onmessage = null;
+    if (indicator) indicator.onopen = indicator.onmessage = indicator.onclose = null;
     pc.close();
   }
 
@@ -40,7 +44,7 @@ export function createPeer({ iceServers, screen, microphone, camera, send, onTra
     onTrack(track, track.kind === 'video' && pc.getTransceivers().indexOf(transceiver) === 2);
   };
   // Reject remotely opened channels. The sole, pre-negotiated indicator below
-  // carries only a presenter-to-viewer flag. Viewers cannot issue commands.
+  // carries presenter-to-viewer camera state only. Viewers cannot issue commands.
   pc.ondatachannel = ({ channel }) => channel.close();
   waitForConnection(45_000);
 
@@ -79,10 +83,25 @@ export function createPeer({ iceServers, screen, microphone, camera, send, onTra
       .catch(() => { if (!closed) onFailure(); });
   }
 
-  // replaceTrack(null) does not end the receiver track. Explicitly hide its
-  // last frame, including on browsers that never deliver a mute event.
+  // Send the latest layout before 'on' on this ordered channel. A late join
+  // or re-enable must never flash an old position. Older peers ignore layout.
   function announceCamera() {
-    if (!closed && indicator.readyState === 'open') indicator.send(webcam.track ? 'on' : 'off');
+    if (closed || indicator.readyState !== 'open') return;
+    const visible = camera?.readyState === 'live' && webcam.track === camera;
+    try {
+      if (visible && !sameCameraLayout(cameraLayout, announcedLayout)) {
+        indicator.send(JSON.stringify(cameraLayout));
+        announcedLayout = cameraLayout;
+      }
+      if (announcedVisible !== visible) {
+        indicator.send(visible ? 'on' : 'off');
+        announcedVisible = visible;
+      }
+    } catch {
+      // If one peer loses the indicator, hide its inset without disrupting
+      // screen sharing, audio or the other viewers.
+      indicator.close();
+    }
   }
 
   try {
@@ -96,8 +115,13 @@ export function createPeer({ iceServers, screen, microphone, camera, send, onTra
       indicator.onopen = announceCamera;
       enqueue(describe);
     } else {
+      indicator.onclose = () => onCameraState(false);
       indicator.onmessage = ({ data }) => {
-        if (!closed && (data === 'on' || data === 'off')) onCameraState(data === 'on');
+        if (closed || typeof data !== 'string' || data.length > 128) return;
+        if (data === 'on' || data === 'off') return onCameraState(data === 'on');
+        let layout;
+        try { layout = JSON.parse(data); } catch { return; }
+        onCameraLayout(layout);
       };
     }
   } catch (error) { close(); throw error; }
@@ -110,10 +134,18 @@ export function createPeer({ iceServers, screen, microphone, camera, send, onTra
       catch (error) { if (!closed) throw error; }
     },
     async setCamera(track) {
+      camera = track;
+      // Detaching the sender does not end the receiver track. Clear its last
+      // frame immediately, even if replaceTrack stalls or a prior call resolves.
+      if (!track) announceCamera();
       try {
         await webcam.replaceTrack(track);
-        announceCamera();
+        if (track && track === camera) announceCamera();
       } catch (error) { if (!closed) throw error; }
+    },
+    setCameraLayout(layout) {
+      cameraLayout = layout;
+      announceCamera();
     },
   };
 }

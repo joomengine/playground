@@ -26,3 +26,11 @@
 @media (max-width: 600px) {
   #live-controls { inset-block-end: 8px; inset-inline-end: 8px; }
 }
+#camera-placement { position: fixed; inset: 0; z-index: 1100; cursor: crosshair; background: #070a1b26; }
+#camera-position { position: fixed; display: grid; place-items: center; padding: 0; color: white;
+  background: #14182d99; border-style: dashed; }
+#camera-position svg { width: 30%; height: 30%; pointer-events: none; }
+#camera-hint { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); margin: 0;
+  width: max-content; max-width: 90%; padding: 9px 15px; pointer-events: none; border-radius: 10px;
+  background: #14182df2; color: #fff; font-size: 14px; text-align: center; }
+#camera-placement.hint-below #camera-hint { top: auto; bottom: 14px; }

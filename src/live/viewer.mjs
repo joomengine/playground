@@ -1,13 +1,15 @@
 import { initializeLocale, t } from '../i18n.mjs';
 import { loadLiveConfiguration } from '../live-config.mjs';
 import { messageKey, readInvitation } from './invitation.mjs';
+import { mountCameraControls } from './camera-controls.mjs';
 import { watchPresentation } from './session.mjs';
 
 let invitation;
 const el = id => document.getElementById(id);
 const video = el('picture');
 const camera = el('camera');
-let cameraHidden = false;
+const frame = el('camera-frame');
+const cameraControls = mountCameraControls({ screen: video });
 let controller, config;
 
 function soundLabel() {
@@ -23,19 +25,15 @@ function updateFullscreen() {
   label(el('fullscreen'), document.fullscreenElement ? 'live.exitFullscreen' : 'live.fullscreen');
   // The native video controls can put just the screen in the browser's top layer.
   // Keep the inset above it there too, without taking away native playback controls.
-  if (document.fullscreenElement === video && !camera.hidden && camera.showPopover) {
-    camera.popover = 'manual';
-    if (!camera.matches(':popover-open')) camera.showPopover();
-  } else if (camera.popover) camera.removeAttribute('popover');
+  if (document.fullscreenElement === video && !frame.hidden && frame.showPopover) {
+    frame.popover = 'manual';
+    if (!frame.matches(':popover-open')) frame.showPopover();
+  } else if (frame.popover) frame.removeAttribute('popover');
 }
 
-function updateCamera(stream) {
+function updateCamera(stream, layout) {
   if (camera.srcObject !== stream) camera.srcObject = stream;
-  camera.hidden = el('camera-move').hidden = !stream || cameraHidden;
-  const toggle = el('camera-toggle');
-  toggle.hidden = !stream;
-  toggle.setAttribute('aria-expanded', String(!camera.hidden));
-  label(toggle, camera.hidden ? 'live.showCamera' : 'live.hideCamera');
+  cameraControls.update(Boolean(stream), layout);
   updateFullscreen();
 }
 
@@ -73,7 +71,7 @@ async function join() {
       el('notice').hidden = true;
       video.hidden = el('on-air').hidden = el('sound').hidden = false;
       el('fullscreen').hidden = !document.fullscreenEnabled;
-      updateCamera(state.cameraStream ?? null);
+      updateCamera(state.cameraStream, state.cameraLayout);
       if (video.srcObject !== state.stream) {
         video.srcObject = state.stream;
         // Native controls remain usable if autoplay is blocked.
@@ -97,14 +95,6 @@ el('leave').addEventListener('click', () => {
   leave('ended');
   location.replace(el('back').href);
 });
-el('camera-toggle').addEventListener('click', () => {
-  cameraHidden = !cameraHidden;
-  updateCamera(camera.srcObject);
-});
-el('camera-move').addEventListener('click', () => {
-  const corners = ['bottom-right', 'bottom-left', 'top-left', 'top-right'];
-  camera.dataset.corner = corners[(corners.indexOf(camera.dataset.corner) + 1) % corners.length];
-});
 document.addEventListener('fullscreenchange', updateFullscreen);
 el('fullscreen').addEventListener('click', () => {
   const change = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
@@ -113,6 +103,7 @@ el('fullscreen').addEventListener('click', () => {
 
 async function openInvitation() {
   if (controller) leave('ended');
+  cameraControls.reset();
   const next = invitation = readInvitation(location.hash);
   // Keep the invitation in memory only. Pasting another link into the same tab generates hashchange.
   if (location.hash) history.replaceState(null, '', location.pathname);

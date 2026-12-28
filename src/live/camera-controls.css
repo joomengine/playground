@@ -1,0 +1,33 @@
+/* Shared presentation and viewer camera settings. */
+#camera-menu {
+  position: fixed; inset: auto; margin: 0; padding: 12px; overflow: auto; box-sizing: border-box;
+  width: min(19rem, 100vw - 16px); max-height: calc(100dvh - 16px);
+  color: #f1f4ff; background: #14182d; border: 1px solid #ffffff36; border-radius: 15px;
+  box-shadow: 0 10px 36px #03051e5c; font: 500 14px/1.4 system-ui, sans-serif;
+}
+#camera-menu fieldset { min-inline-size: 0; border: none; padding: 0; margin: 0 0 12px; }
+#camera-menu legend { color: #c1c9e1; font-size: 13px; font-weight: 600; padding: 0 4px 5px; }
+#camera-menu fieldset div { display: flex; gap: 3px; background: #070c20; border-radius: 10px; padding: 3px; }
+#camera-menu button {
+  min-height: 38px; border: 0; color: inherit; border-radius: 8px; padding: 6px 9px;
+  background: transparent; font: inherit; overflow-wrap: anywhere; cursor: pointer;
+}
+#camera-menu button:disabled { opacity: .55; cursor: default; }
+#camera-menu button:enabled:hover { background: #ffffff1a; }
+#camera-menu button:focus-visible { outline: 2px solid #ffda8b; outline-offset: 1px; }
+#camera-menu > button { width: 100%; text-align: start; }
+#camera-menu fieldset button { flex: 1; min-width: 0; }
+#camera-menu fieldset button[aria-pressed=true] { background: #ffda8b; color: #14182d; font-weight: 650; }
+#camera-menu [data-shape]::before {
+  content: ''; display: inline-block; width: .8em; height: .8em; margin-inline-end: .45em;
+  border: 1.5px solid currentColor; border-radius: 50%; vertical-align: -.1em;
+}
+#camera-menu [data-shape=square]::before { border-radius: 20%; }
+#camera-menu #camera-toggle { color: #ffda8b; }
+#camera-position, #camera {
+  border-radius: 50%; cursor: grab; touch-action: none; user-select: none;
+  border: 2px solid #ffffffdb; box-shadow: 0 3px 18px #05081f5c;
+}
+#camera-position[data-shape=square], #camera[data-shape=square] { border-radius: 14%; }
+#camera-position:active, #camera:active { cursor: grabbing; }
+#camera-position:focus-visible, #camera:focus-visible { outline: 3px solid #ffda8b; outline-offset: 3px; }
