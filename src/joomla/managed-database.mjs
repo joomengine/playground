@@ -33,6 +33,9 @@ const REFERENCES = [
     connection: "$revisedDbo = (new DatabaseFactory())->getDriver($options['driver'], $options);" },
   { kind: 'model', version: '6.2.3-rc2-dev', sha256: '3852b6e3f6426b81801fb6973116ef9875d9a135a07b9de6416920f82961c603',
     connection: "$revisedDbo = (new DatabaseFactory())->getDriver($options['driver'], $options);" },
+  // Reviewed 2026-12-28: test mail now reports template overrides. Database validation is unchanged.
+  { kind: 'model', version: '6.3.0-alpha3-dev', sha256: '4b66df2edc5177f69751f532f26f644737d403361b0b6cf326c417ff8ddfbd37',
+    connection: "$revisedDbo = (new DatabaseFactory())->getDriver($options['driver'], $options);" },
 ];
 const marker = '// Rocket managed browser database validation.';
 const encoder = new TextEncoder();
