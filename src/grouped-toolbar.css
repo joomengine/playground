@@ -18,12 +18,13 @@
   padding-block: 5px;
   font-size: 14px;
 }
-[data-toolbar-layout="grouped"] .site-navigation [aria-pressed=true] {
+#site-header .site-navigation .tool-button[aria-pressed=true] {
   background: var(--panel);
   color: var(--gold);
   box-shadow: 0 1px 4px #0a123326;
 }
 @media (min-width: 761px) {
+  .toolbar-identity { flex: 1 1 150px; }
   [data-toolbar-layout="grouped"] .site-navigation ~ .toolbar-group:has(#toolbar-tools),
   [data-toolbar-layout="grouped"] #theme-toggle {
     margin-inline-start: 10px;
@@ -137,8 +138,18 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+/* Show the menu names first, then the text in the Site / Admin switch. */
 @media (min-width: 940px) {
-  #site-header .header-actions :is(.toolbar-trigger, .site-navigation .je-action) > .je-action-label {
+  #site-header .header-actions .toolbar-trigger > .je-action-label {
+    position: static;
+    width: auto;
+    height: auto;
+    clip: auto;
+    margin: 0;
+  }
+}
+@media (min-width: 1160px) {
+  #site-header .site-navigation .je-action > .je-action-label {
     position: static;
     width: auto;
     height: auto;
@@ -182,10 +193,11 @@
 .toolbar-settings-heading + fieldset #reset-button { grid-column: 1 / -1; }
 .toolbar-settings-heading + fieldset .runtime-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .toolbar-settings-heading + fieldset :is(.deploy-field, .launch-controls) { grid-column: 1 / -1; }
-@media (max-width: 939px) {
+@media (max-width: 1159px) {
   [data-toolbar-layout="grouped"] .header-bar { gap: 8px; }
   [data-toolbar-layout="grouped"] .header-actions { gap: 3px; }
   .toolbar-identity { padding-inline-start: 6px; }
+  [data-toolbar-layout="grouped"] .brand-product { display: none; }
 }
 @media (max-width: 760px) {
   [data-toolbar-layout="grouped"] .header-bar { padding: 8px 12px; gap: 7px; }

@@ -332,7 +332,7 @@ function setDrawer(open) {
   updateDrawerLabels();
 }
 function updateDrawerLabels() {
-  const key = $('settings').hidden ? 'action.expand' : 'action.collapse';
+  const key = groupedToolbar ? 'label.quickSettings' : $('settings').hidden ? 'action.expand' : 'action.collapse';
   for (const attribute of ['title', 'aria-label']) {
     $('settings-toggle').setAttribute(`data-i18n-${attribute}`, key);
     $('settings-toggle').setAttribute(attribute, t(key));
