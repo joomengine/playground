@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { clickToolbarAction } from './toolbar-actions.mjs';
 
 /** Hold a real automatic checkpoint while the completed Joomla request stays usable. */
 export async function assertResponsiveSave(page) {
@@ -32,7 +33,7 @@ export async function assertResponsiveSave(page) {
     for (const id of ['nav-site', 'nav-admin', 'share-button', 'download-dialog-button', 'close-button', 'php-settings-button']) {
       assert.equal(await page.locator(`#${id}`).isEnabled(), true, `${id} must remain responsive during automatic persistence.`);
     }
-    await page.locator('#share-button').click();
+    await clickToolbarAction(page, '#share-button');
     await page.locator('#share-dialog').waitFor({ state: 'visible' });
     await page.locator('#share-dialog [data-close-dialog]').click();
     await page.evaluate(() => new Promise(resolve => {

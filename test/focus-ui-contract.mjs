@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { clickToolbarAction, showToolbarAction } from './toolbar-actions.mjs';
 
 const bars = ['site-header', 'site-footer'];
 const restoreControls = ['focus-restore-top', 'focus-restore-bottom'];
@@ -64,39 +65,47 @@ async function assertShellAppearance(page, capture) {
     await stablePaint();
   };
   try {
-    if (!settingsVisible) await page.locator('#settings-toggle').click();
+    const grouped = await page.locator('html').getAttribute('data-toolbar-layout') === 'grouped';
     assert.equal(await page.locator('.header-actions #theme-toggle').count(), 1,
       'The single appearance control remains in the header.');
     assert.equal(await page.locator('#theme-preference').count(), 0, 'There is no separate System selector.');
     const brand = await page.evaluate(async () => {
       const link = document.querySelector('link[rel=icon]');
       const favicon = new Image(); favicon.src = link.href; await favicon.decode();
-      const controls = [];
-      for (const id of ['deploy-editor-button', 'launch-button']) {
-        const icon = document.querySelector(`#${id} img.je-brand-icon`);
-        await icon.decode();
-        const bounds = icon.getBoundingClientRect(), style = getComputedStyle(icon);
-        controls.push({ id, source: new URL(icon.src).pathname, width: bounds.width,
-          height: bounds.height, naturalWidth: icon.naturalWidth, objectFit: style.objectFit, filter: style.filter });
-      }
       return { href: link.href, sizes: link.sizes.value, type: link.type,
-        favicon: { width: favicon.naturalWidth, height: favicon.naturalHeight }, controls };
+        favicon: { width: favicon.naturalWidth, height: favicon.naturalHeight } };
     });
     assert.match(new URL(brand.href).pathname, /\/src\/brand\/favicon\.svg$/);
     assert.ok(new URL(brand.href).searchParams.get('v'), 'The browser icon uses a versioned asset URL.');
     assert.equal(brand.sizes, 'any'); assert.equal(brand.type, 'image/svg+xml');
     assert.deepEqual(brand.favicon, { width: 32, height: 32 });
-    for (const icon of brand.controls) {
+    for (const selector of ['#deploy-editor-button', '#launch-button']) {
+      await showToolbarAction(page, selector);
+      if (grouped && selector === '#deploy-editor-button') {
+        assert.ok(await page.locator('#toolbar-project-panel #save-button').isVisible(), 'The project menu also contains Save.');
+      }
+      const icon = await page.locator(selector + ' img.je-brand-icon').evaluate(async image => {
+        await image.decode();
+        const bounds = image.getBoundingClientRect(), style = getComputedStyle(image);
+        return { source: new URL(image.src).pathname, width: bounds.width,
+          height: bounds.height, naturalWidth: image.naturalWidth, objectFit: style.objectFit, filter: style.filter };
+      });
       assert.match(icon.source, /\/src\/brand\/rocket\.svg$/);
       assert.equal(icon.naturalWidth, 24); assert.equal(icon.width, 24); assert.equal(icon.height, 24);
       assert.equal(icon.objectFit, 'contain'); assert.equal(icon.filter, 'none', 'Pearl artwork stays full color.');
     }
     assert.equal(await page.locator('#theme-preference').count(), 0, 'Appearance has one toggle and no System selector.');
-    assert.equal(await page.locator('.header-actions #save-button, .header-actions #download-dialog-button').count(), 0,
-      'Save and Download remain in the dashboard actions.');
-    assert.equal(await page.locator('#site-actions #save-button').count(), 1);
-    assert.deepEqual(await page.locator('#site-actions > button').evaluateAll(buttons => buttons.slice(0, 4).map(button => button.id)),
-      ['save-button', 'reset-button', 'upload-site-button', 'download-dialog-button'], 'Deployment Save and Reset sit immediately before Upload and Download.');
+    assert.equal(await page.locator('.header-actions #download-dialog-button').count(), 0, 'Download remains in the dashboard.');
+    assert.equal(await page.locator('#save-button').count(), 1);
+    assert.equal(await page.locator('#site-actions #save-button').count(), grouped ? 0 : 1);
+    const dashboardActions = await page.locator('#site-actions > button').evaluateAll(buttons => buttons.map(button => button.id));
+    if (grouped) {
+      assert.deepEqual(dashboardActions, ['upload-site-button', 'download-dialog-button', 'backup-button',
+        'capture-deployment-data', 'restart-button', 'close-button', 'reset-button']);
+    } else {
+      assert.deepEqual(dashboardActions.slice(0, 4), ['save-button', 'reset-button', 'upload-site-button', 'download-dialog-button'],
+        'Deployment Save and Reset sit immediately before Upload and Download.');
+    }
     assert.equal(await page.locator('#persistence').isVisible(), false);
     assert.equal(await page.locator('#backups-panel #saved-site').count(), 1, 'Legacy stored sites are managed in Backups.');
     assert.equal(await page.locator('#site-actions #download-dialog-button').count(), 1);
@@ -124,6 +133,7 @@ async function assertShellAppearance(page, capture) {
       await page.setViewportSize({ width, height: 900 });
       for (const mode of ['light', 'dark']) {
         await choose(mode);
+        await showToolbarAction(page, '#launch-button');
         await page.evaluate(() => window.scrollTo(0, 0));
         await capture?.(`shell-dashboard-${mode}-${width}`);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
@@ -164,7 +174,7 @@ async function assertShellAppearance(page, capture) {
         await page.keyboard.press('Escape');
         await page.locator('#information-dialog').waitFor({ state: 'hidden' });
         if (width === 390) {
-          await page.locator('#deploy-editor-button').click();
+          await clickToolbarAction(page, '#deploy-editor-button');
           await page.locator('#deploy-dialog[open]').waitFor();
           assert.equal(await page.locator('#admin-password').evaluate(node => getComputedStyle(node).colorScheme), mode);
           await capture?.(`shell-deployment-${mode}-${width}`);

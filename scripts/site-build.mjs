@@ -11,6 +11,8 @@ import { normalizeSiteDefaults, normalizeSiteFeatures, siteFeatureStyles } from 
 import { parseCatalog } from '../src/config.mjs';
 import { deploymentPhpVersions } from '../src/deployment-compatibility.mjs';
 
+const officialRepository = 'joomengine/playground';
+
 export function sitePublicUrl(value) {
   const url = new URL(value);
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
@@ -60,7 +62,7 @@ export async function sourceBuildUrl({ root, profile, environment = process.env 
   const domain = await optionalStat(cnamePath) ? (await readFile(cnamePath, 'utf8')).trim() : '';
   const repository = environment.GITHUB_REPOSITORY;
   // A source fork may already have its own custom CNAME committed.
-  if (repository && repository.toLowerCase() !== 'joomengine/playground' && (!domain || domain === 'playground.joomengine.org')) {
+  if (repository && repository.toLowerCase() !== officialRepository && (!domain || domain === 'playground.joomengine.org')) {
     const [owner, name] = repository.split('/');
     const hostname = `${owner.toLowerCase()}.github.io`;
     return sitePublicUrl(`https://${hostname}/${name.toLowerCase() === hostname ? '' : name}`);
@@ -71,7 +73,12 @@ export async function sourceBuildUrl({ root, profile, environment = process.env 
   return sitePublicUrl(`https://${domain}/`);
 }
 
-export async function stageSiteShell({ directory, siteDirectory, profile, manifest }) {
+export function groupedToolbarShell(html) {
+  return html.replace(/<html\b/i, '<html data-toolbar-layout="grouped"')
+    .replace('<link rel="stylesheet" href="./src/styles.css">', '$&\n  <link rel="stylesheet" href="./src/grouped-toolbar.css">');
+}
+
+export async function stageSiteShell({ directory, siteDirectory, profile, manifest, sourceRepository }) {
   const { canonicalUrl } = manifest.deployment;
   if (manifest.live) {
     await writeFile(path.join(directory, 'config/live.json'), `${JSON.stringify(manifest.live, null, 2)}\n`);
@@ -102,6 +109,11 @@ export async function stageSiteShell({ directory, siteDirectory, profile, manife
   const canonical = /<link rel="canonical" href="[^"]*">/;
   if (!canonical.test(html)) throw new Error('Missing canonical URL in Playground shell.');
   html = html.replace(canonical, () => `<link rel="canonical" href="${canonicalUrl.replaceAll('&', '&amp;')}">`);
+  // Only a source build supplies the repository. Fork composition starts with
+  // a fresh shell and must never inherit the published engine's toolbar choice.
+  const official = sourceRepository?.toLowerCase() === officialRepository;
+  const layout = profile.defaults?.toolbarLayout ?? (official ? 'grouped' : 'classic');
+  if (layout === 'grouped') html = groupedToolbarShell(html);
   if (hasSite) {
     const config = { schemaVersion: 1, features: profile.features ?? {}, defaults: profile.defaults ?? {},
       extensionDownloads: await extensionDownloads(siteDirectory, directory) };

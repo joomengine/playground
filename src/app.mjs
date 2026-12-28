@@ -37,6 +37,7 @@ import { createSiteBackups } from './site-backups.mjs';
 import { createBackupPanel } from './backup-panel.mjs';
 import { createStorageManagement, createRuntimeStorageAdapter, runtimeStorageIdentity } from './storage-management.mjs';
 import { createRuntimeViewHost, attachRuntimeView, readRuntimeViewURL, readActiveRuntimeView, runtimeViewURL } from './runtime-views.mjs';
+import { mountGroupedToolbar } from './grouped-toolbar.mjs';
 import { createMailController } from './mail/dialog.mjs';
 
 import { normalizeSiteDefaults, normalizeSiteFeatures, siteLaunchURL, siteSharedConfiguration, allowedSiteSelection, siteRuntimeSelection, siteStorageKey } from './site-features.mjs';
@@ -322,9 +323,10 @@ function openDialog(id) {
   const dialog = $(id);
   if (!dialog.open) dialog.showModal();
 }
+let groupedToolbar;
 function setDrawer(open) {
   open = open && siteFeatures.settings !== false;
-  if (open) { pauseAutomaticLaunch(); void refreshDynamicCatalog(); }
+  if (open) { groupedToolbar?.close(); pauseAutomaticLaunch(); void refreshDynamicCatalog(); }
   $('settings').hidden = !open;
   $('settings-toggle').setAttribute('aria-expanded', String(open));
   updateDrawerLabels();
@@ -346,6 +348,7 @@ function setFocusMode(hidden, { focus = false, edge = 'top' } = {}) {
   const previousTop = frame ? frame.getBoundingClientRect().top + window.scrollY : 0;
   const previousScroll = window.scrollY;
   hideToolbar = siteFeatures.focusMode !== false && Boolean(hidden);
+  if (hideToolbar) groupedToolbar?.close();
   document.body.classList.toggle('embedded', hideToolbar);
   for (const id of ['focus-header-button', 'focus-footer-button']) $(id).setAttribute('aria-expanded', String(!hideToolbar));
   for (const id of ['focus-restore-top', 'focus-restore-bottom']) {
@@ -2457,6 +2460,7 @@ async function resumeCompanionHere() {
 function setupInterface() {
   initializeTheme();
   observeIcons();
+  groupedToolbar = mountGroupedToolbar({ features: siteFeatures, setDrawer, pauseAutomaticLaunch });
   syncThemeToggle();
   document.addEventListener('joomengine:themechange', syncThemeToggle);
   $('theme-toggle').addEventListener('click', () => setTheme(getThemeState().resolved === 'dark' ? 'light' : 'dark'));

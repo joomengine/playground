@@ -260,7 +260,7 @@ try {
     },
     defaults: versions.defaults,
   };
-  await stageSiteShell({ directory: staging, siteDirectory, profile, manifest });
+  await stageSiteShell({ directory: staging, siteDirectory, profile, manifest, sourceRepository: process.env.GITHUB_REPOSITORY });
   await writeSiteManifest(staging, manifest);
   await chmod(staging, 0o755);
   await rm(destination, { recursive: true, force: true });
