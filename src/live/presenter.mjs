@@ -116,9 +116,12 @@ export async function mountPresenter({ baseURL, openDialog }) {
     if (device === camera && enabling) folded = false;
     render();
     try {
-      const change = session[device.method](enabling);
-      if (device === camera && enabling) void cameraPreview.open().then(renderControls);
-      await change;
+      // Opening a floating window can run pending promise callbacks in Firefox.
+      // Attach the permission handler first, still within this click's activation.
+      if (device === camera && enabling) queueMicrotask(() => {
+        if (handle === session && !folded) void cameraPreview.open().then(renderControls);
+      });
+      await session[device.method](enabling);
     } catch {
       if (handle === session) {
         notice = device.error;
