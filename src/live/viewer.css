@@ -26,4 +26,9 @@ section { max-width: 38rem; padding: 24px; text-align: center; }
 p { color: #d6dcf4; margin: 0 0 1.2rem; }
 #sound, #retry { color: #1b1732; background: #ffcf7c; }
 #sound:hover, #retry:hover { background: #ffe3ab; }
-@media (max-width: 520px) { h1 { width: 100%; } #on-air { margin-inline-end: auto; } }
+@media (max-width: 520px) {
+  header { gap: 6px; }
+  h1 { flex-basis: 70%; }
+  #on-air { margin-inline-end: 0; }
+  #sound, #leave { padding-inline: 8px; }
+}
