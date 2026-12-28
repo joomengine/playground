@@ -1,4 +1,5 @@
 import { createPeer } from './peer.mjs';
+import { DEFAULT_CAMERA_LAYOUT, readCameraLayout, sameCameraLayout } from './camera-layout.mjs';
 
 const randomHex = bytes => Array.from(crypto.getRandomValues(new Uint8Array(bytes)),
   byte => byte.toString(16).padStart(2, '0')).join('');
@@ -31,6 +32,7 @@ function openSession(presenting, { config, room, token, onState = () => {}, sign
   const url = signalingURL(config.endpoint, room);
   const peers = new Map();
   let stream, screen, cameraStream, cameraVisible = false;
+  let cameraLayout = DEFAULT_CAMERA_LAYOUT;
   const microphone = optionalDevice('microphone', { audio: true, video: false }, (peer, track) => peer.setMicrophone(track));
   const camera = optionalDevice('camera', {
     audio: false,
@@ -51,7 +53,7 @@ function openSession(presenting, { config, room, token, onState = () => {}, sign
     // Hide any on-screen invitation before the first offer, including during ICE setup.
     onState({ phase, viewers: presenting ? viewers : 0, participants: presenting ? peers.size : 0,
       stream: stream ?? null, microphone: Boolean(microphone.track), camera: Boolean(camera.track),
-      cameraStream: cameraVisible ? cameraStream ?? null : null, error });
+      cameraStream: cameraVisible ? cameraStream ?? null : null, cameraLayout, error });
   }
 
   function finish(code) {
@@ -97,14 +99,24 @@ function openSession(presenting, { config, room, token, onState = () => {}, sign
     publish();
   }
 
+  function setCameraLayout(value) {
+    if (closed) return;
+    const layout = readCameraLayout(value);
+    if (!layout || sameCameraLayout(layout, cameraLayout)) return;
+    cameraLayout = layout;
+    if (presenting) for (const peer of peers.values()) peer.setCameraLayout(layout);
+    publish();
+  }
+
   function attach(id) {
     if (peers.has(id)) return;
     try {
       peers.set(id, createPeer({
-        iceServers, screen, microphone: microphone.track, camera: camera.track,
+        iceServers, screen, microphone: microphone.track, camera: camera.track, cameraLayout,
         send: message => send(presenting ? { ...message, id } : message),
         onState: () => publish(),
         onFailure: () => removePeer(id, true),
+        onCameraLayout: setCameraLayout,
         onCameraState(visible) {
           cameraVisible = visible;
           publish();
@@ -149,7 +161,7 @@ function openSession(presenting, { config, room, token, onState = () => {}, sign
       heartbeat = setInterval(() => {
         if (socket.readyState === WebSocket.OPEN) socket.send('ping');
       }, 30_000);
-      resolve({ room, token, stop, ...(presenting ? { setMicrophone: microphone.set, setCamera: camera.set } : {}) });
+      resolve({ room, token, stop, ...(presenting ? { setMicrophone: microphone.set, setCamera: camera.set, setCameraLayout } : {}) });
       publish();
       return;
     }

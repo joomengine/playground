@@ -12,6 +12,7 @@
   <link rel="icon" href="./src/brand/favicon.svg?v=pearl-20261030" type="image/svg+xml" sizes="any">
   <script src="./src/theme-init.js"></script>
   <link rel="stylesheet" href="./src/styles.css">
+  <link rel="stylesheet" href="./src/live/camera-controls.css">
   <link rel="stylesheet" href="./src/live/presenter.css">
   <script type="module" src="./src/app.mjs"></script>
 </head>
@@ -215,7 +216,16 @@ The Joomla! logo is used under a limited license granted by Open Source Matters,
   <button type="button" id="live-camera-toggle" aria-pressed="false" data-i18n-title="live.camera" data-i18n-aria-label="live.camera">
     <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 7-4v12l-7-4z"/><path class="camera-off" d="M2 2l20 20"/></svg>
   </button>
+  <button id="camera-settings" type="button" popovertarget="camera-menu" aria-expanded="false" data-i18n-title="live.cameraSettings" data-i18n-aria-label="live.cameraSettings" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor" stroke="none"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></g></svg>
+  </button>
   <button type="button" id="live-end" data-i18n-title="live.stop" data-i18n-aria-label="live.stop"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="3"/></svg></button>
+</div>
+<div id="camera-placement" hidden>
+  <button id="camera-position" type="button" hidden data-i18n-aria-label="live.moveCamera" aria-describedby="camera-hint">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"/></svg>
+  </button>
+  <p id="camera-hint" data-i18n="live.positionCamera">Drag the camera or use the arrow keys to position it.</p>
 </div>
 <dialog id="share-dialog" class="rocket-dialog " aria-labelledby="share-dialog-title"><div class="dialog-heading"><h2 id="share-dialog-title" data-i18n="title.share">Share this deployment</h2><button type="button" class="dialog-close" data-close-dialog aria-label="Close dialog" data-i18n-aria-label="a11y.closeDialog">×</button></div><p data-i18n="help.share">This link recreates the deployment. It does not share your saved files, database or passwords.</p><p id="share-summary" class="share-summary"></p><label class="check-row" for="share-immediate"><input id="share-immediate" type="checkbox" aria-describedby="share-immediate-help"><span data-i18n="label.immediateDeployment">Immediate deployment</span></label><p class="field-help" id="share-immediate-help" data-i18n="help.immediateDeployment">Start as soon as the link opens, without the 10-second countdown.</p><label for="share-url" data-i18n="label.shareUrl">Deployment link</label><textarea id="share-url" rows="4" readonly spellcheck="false"></textarea><p id="share-feedback" role="status" aria-live="polite"></p><div class="dialog-actions"><button type="button" class="button button-secondary" id="share-export-config" data-i18n="action.export">Export configuration</button><button type="button" class="button button-secondary" id="native-share" hidden data-i18n="action.nativeShare">Share with another app</button><button type="button" class="button button-primary" id="copy-share" data-i18n="action.copy">Copy link</button></div></dialog>
 <dialog id="credentials-dialog" class="rocket-dialog " aria-labelledby="credentials-dialog-title"><div class="dialog-heading"><h2 id="credentials-dialog-title" data-i18n="title.credentials">Login details</h2><button type="button" class="dialog-close" data-close-dialog aria-label="Close dialog" data-i18n-aria-label="a11y.closeDialog">×</button></div><p data-i18n="help.credentials">New sites receive fresh credentials. Saved sites keep theirs. Credentials never enter shared links.</p><p id="credentials-login-notice" class="field-help" role="status" hidden></p><p id="credentials-mcp-preview" class="field-help" data-i18n="help.mcpPreview" hidden>MCP preview: connect and discover tools in this browser.</p><div class="field"><label for="credential-username" data-i18n="label.username">Username</label><input id="credential-username" readonly autocomplete="off"></div><div class="field"><label for="credential-password" data-i18n="label.password">Password</label><div class="password-field"><input id="credential-password" type="password" readonly autocomplete="off"><button type="button" id="reveal-credentials" data-i18n="action.show">Show</button></div></div><div class="dialog-actions"><button type="button" class="button button-secondary" id="go-administrator" data-i18n="action.administrator">Open administrator</button><button type="button" class="button button-primary" id="credential-login" data-i18n="action.login">Login</button></div></dialog>

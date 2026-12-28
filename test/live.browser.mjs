@@ -93,6 +93,38 @@ async function expectCamera(page) {
   }));
 }
 
+async function expectLayout(page, shape, size, upperLeft = false) {
+  await page.waitForFunction(({ shape, size, upperLeft }) => {
+    const camera = document.getElementById('camera');
+    const { x, y, width, height } = camera.getBoundingClientRect();
+    return camera.dataset.shape === shape && camera.dataset.size === size
+      && width > 0 && Math.abs(width - height) < 1
+      && (x + width / 2 < innerWidth / 2) === upperLeft
+      && (y + height / 2 < innerHeight / 2) === upperLeft;
+  }, { shape, size, upperLeft });
+  const { fit, radius } = await page.locator('#camera').evaluate(camera => {
+    const style = getComputedStyle(camera);
+    return { fit: style.objectFit, radius: style.borderTopLeftRadius };
+  });
+  assert.equal(fit, 'cover');
+  assert.equal(radius === '50%', shape === 'round');
+}
+
+async function dragToUpperLeft(page, selector) {
+  const { x, y, width, height } = await page.locator(selector).boundingBox();
+  const viewport = page.viewportSize();
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(viewport.width * 0.24, viewport.height * 0.28, { steps: 5 });
+  await page.mouse.up();
+}
+
+async function openCameraSettings(page) {
+  if (await page.isVisible('#camera')) await page.hover('#camera');
+  await page.click('#camera-settings');
+  await page.waitForSelector('#camera-menu');
+}
+
 for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split(',')) {
   test(`${name}: watch-only presentations handle disabled forks, expired links and rejected screen capture`, { timeout: 60_000 }, async t => {
     const { open, config, url, errors } = await fixture(t, name);
@@ -206,27 +238,59 @@ for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split
       assert.ok(await page.evaluate(() => !window.mediaRequested && document.getElementById('picture').muted));
       assert.equal(page.url(), url + 'live.html');
       assert.ok(!requests.some(r => /(?:__site|app\.mjs|\.wasm|manifest\.json|#)/.test(r)));
-      // Enable the camera mid-session. The second viewer joins with it already on.
+      // The first viewer receives live edits. The second joins after the presenter has moved the camera.
       if (page === watchers[0]) {
         assert.ok(await page.isHidden('#camera'));
         await host.click('#live-camera-toggle');
         await host.waitForSelector('#live-camera-toggle[aria-pressed=true]');
         assert.equal(await host.evaluate(() => window.requests), 1);
+        await expectCamera(page);
+        await expectLayout(page, 'round', 'medium');
+        assert.ok(await host.isHidden('#camera-menu'));
+        await openCameraSettings(host);
+        await host.click('#camera-menu [data-shape=square]');
+        await host.click('#camera-menu [data-size=large]');
+        await host.click('#camera-move');
+        await host.waitForSelector('#camera-position');
+        await dragToUpperLeft(host, '#camera-position');
+        await host.waitForSelector('#camera-position', { state: 'hidden' });
       }
       await expectCamera(page);
+      await expectLayout(page, 'square', 'large', true);
     }
     await host.waitForFunction(() => document.getElementById('live-count').textContent === '2');
     const viewer = watchers[0];
     await viewer.bringToFront();
-    const corner = await viewer.locator('#camera').boundingBox();
-    await viewer.locator('#camera-move').press('Enter');
-    await viewer.waitForFunction(({ x, y }) => {
-      const next = document.getElementById('camera').getBoundingClientRect();
-      return Math.abs(next.x - x) > 20 || Math.abs(next.y - y) > 20;
-    }, corner);
+    // Overriding shape alone must keep following the presenter's size and position.
+    assert.ok(await viewer.isHidden('#camera-menu'));
+    await openCameraSettings(viewer);
+    await viewer.click('#camera-menu [data-shape=round]');
+    await viewer.keyboard.press('Escape');
+    await viewer.waitForSelector('#camera-menu', { state: 'hidden' });
+    await openCameraSettings(host);
+    await host.click('#camera-menu [data-size=small]');
+    await host.click('#camera-reset');
+    await host.keyboard.press('Escape');
+    await expectLayout(viewer, 'round', 'small');
+    await expectLayout(watchers[1], 'square', 'small');
+    const small = await viewer.locator('#camera').boundingBox();
+    await openCameraSettings(viewer);
+    await viewer.click('#camera-menu [data-size=medium]');
+    await viewer.click('#camera-move');
+    await viewer.waitForFunction(width => document.getElementById('camera').getBoundingClientRect().width > width, small.width);
+    const before = await viewer.locator('#camera').boundingBox();
+    await viewer.keyboard.press('ArrowLeft');
+    await viewer.waitForFunction(x => document.getElementById('camera').getBoundingClientRect().x < x, before.x);
+    await dragToUpperLeft(viewer, '#camera');
+    await expectLayout(viewer, 'round', 'medium', true);
+    await expectLayout(watchers[1], 'square', 'small');
+    await openCameraSettings(viewer);
+    await viewer.click('#camera-follow');
+    await expectLayout(viewer, 'square', 'small');
     await viewer.click('#camera-toggle');
     await viewer.waitForSelector('#camera', { state: 'hidden' });
     assert.ok(await watchers[1].isVisible('#camera'));
+    await openCameraSettings(viewer);
     await viewer.click('#camera-toggle');
     await expectCamera(viewer);
     await viewer.click('#fullscreen');
@@ -282,6 +346,7 @@ for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split
     assert.ok(await viewer.evaluate(() => !document.getElementById('picture').muted));
     await host.click('#live-camera-toggle');
     await expectCamera(viewer);
+    await expectLayout(viewer, 'square', 'small');
     await host.click('#live-mute');
     await host.waitForFunction(() => window.micTrack.readyState === 'ended');
     await host.waitForFunction(() => window.connections.every(pc =>

@@ -11,17 +11,24 @@ button, #back { background: #1c2546; border: 1px solid #ffffff42; border-radius:
 .icon { padding: 10px; }
 .icon svg { display: block; width: 19px; height: 19px; fill: none; stroke: currentColor;
   stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-#camera-toggle[aria-expanded="true"] .slash, :root:not(:fullscreen) .shrink, :root:fullscreen .expand { display: none; }
+:root:not(:fullscreen) .shrink, :root:fullscreen .expand { display: none; }
 #on-air { color: #ffb2b7; font-size: .85rem; font-weight: 650; margin-inline-end: 8px; }
 #on-air::before { content: ''; display: inline-block; width: .55rem; height: .55rem; border-radius: 50%;
   background: #ff6973; margin-inline-end: 7px; }
 main { position: relative; display: grid; place-items: center; min-height: 0; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 video { width: 100%; height: 100%; object-fit: contain; background: #000; }
-#camera { position: absolute; inset: auto 12px min(3.75rem, 20%) auto; margin: 0; padding: 0;
-  width: min(40%, clamp(9rem, 21vw, 18rem)); height: auto; max-height: 34%;
-  border: 1px solid #ffffff66; border-radius: 10px; box-shadow: 0 3px 16px #0008; }
-#camera[data-corner$="left"] { left: 12px; right: auto; }
-#camera[data-corner^="top"] { top: 12px; bottom: auto; }
+#camera-frame { position: fixed; inset: auto; overflow: visible; border: 0; margin: 0; padding: 0; background: transparent; }
+#camera-frame[hidden], #camera-settings[hidden] { display: none; }
+#camera { display: block; object-fit: cover; }
+#camera-settings { width: 40px; height: 40px; padding: 8px; border-radius: 50%; color: #fff; }
+#camera-settings svg { display: block; width: 100%; height: 100%; }
+#camera-frame #camera-settings {
+  position: absolute; right: 2%; bottom: 2%; width: min(40px, 48%); height: min(40px, 48%);
+  padding: 5px; background: #10152ee6; box-shadow: 0 2px 6px #0005;
+}
+@media (hover: hover) {
+  #camera-frame:not(:hover, :focus-within) #camera-settings[aria-expanded=false] { opacity: 0; pointer-events: none; }
+}
 section { max-width: 38rem; padding: 24px; text-align: center; }
 p { color: #d6dcf4; margin: 0 0 1.2rem; }
 #sound, #retry { color: #1b1732; background: #ffcf7c; }
