@@ -14,11 +14,11 @@ export async function mountPresenter({ baseURL, openDialog }) {
   const open = () => openDialog('live-dialog');
   let controller, handle, state, notice, folded = false;
   const collapse = el('collapse');
-  const cameraPreview = createCameraPreview(() => {
-    folded = true;
-    render();
+  const cameraControls = mountCameraControls({
+    onChange: layout => handle?.setCameraLayout(layout),
+    onInteract: () => { if (dialog.open && handle) dialog.close(); },
   });
-  const cameraControls = mountCameraControls({ onChange: layout => handle?.setCameraLayout(layout) });
+  const cameraPreview = createCameraPreview(cameraControls.attachPreview);
   const camera = { name: 'camera', button: 'camera-toggle', method: 'setCamera', error: 'live.cameraError' };
   const devices = [
     { name: 'microphone', button: 'mute', method: 'setMicrophone', error: 'live.micError' },
@@ -38,10 +38,10 @@ export async function mountPresenter({ baseURL, openDialog }) {
     collapse.dataset.i18nTitle = collapse.dataset.i18nAriaLabel = key;
     collapse.title = t(key);
     collapse.setAttribute('aria-label', collapse.title);
-    const available = Boolean(handle && !folded && state?.camera);
+    const available = Boolean(handle && state?.camera);
     cameraControls.update(available, state?.cameraLayout);
-    if (available) cameraPreview.update(state.cameraStream, state.cameraLayout.shape);
-    else if (!handle || folded || !camera.busy) cameraPreview.close();
+    if (available) cameraPreview.update(state.cameraStream, state.cameraLayout);
+    else if (!handle || !camera.busy) cameraPreview.close();
     el('preview-error').hidden = !available || !cameraPreview.blocked;
   }
 
@@ -113,13 +113,12 @@ export async function mountPresenter({ baseURL, openDialog }) {
     notice = null;
     device.busy = true;
     const enabling = !state[device.name];
-    if (device === camera && enabling) folded = false;
     render();
     try {
       // Opening a floating window can run pending promise callbacks in Firefox.
       // Attach the permission handler first, still within this click's activation.
       if (device === camera && enabling) queueMicrotask(() => {
-        if (handle === session && !folded) void cameraPreview.open().then(renderControls);
+        if (handle === session) void cameraPreview.open().then(renderControls);
       });
       await session[device.method](enabling);
     } catch {
@@ -139,7 +138,6 @@ export async function mountPresenter({ baseURL, openDialog }) {
   collapse.addEventListener('click', () => {
     if (!handle) return;
     folded = !folded;
-    if (!folded && (state.camera || camera.busy)) void cameraPreview.open().then(renderControls);
     renderControls();
   });
   for (const device of devices) {

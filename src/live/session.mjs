@@ -101,7 +101,7 @@ function openSession(presenting, { config, room, token, onState = () => {}, sign
 
   function setCameraLayout(value) {
     if (closed) return;
-    const layout = readCameraLayout(value);
+    const layout = readCameraLayout(value, cameraLayout);
     if (!layout || sameCameraLayout(layout, cameraLayout)) return;
     cameraLayout = layout;
     if (presenting) for (const peer of peers.values()) peer.setCameraLayout(layout);

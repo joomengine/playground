@@ -1,7 +1,7 @@
 import { initializeLocale, t } from '../i18n.mjs';
 import { loadLiveConfiguration } from '../live-config.mjs';
 import { messageKey, readInvitation } from './invitation.mjs';
-import { mountCameraView } from './camera-controls.mjs';
+import { mountCameraControls } from './camera-controls.mjs';
 import { watchPresentation } from './session.mjs';
 
 let invitation;
@@ -9,7 +9,7 @@ const el = id => document.getElementById(id);
 const video = el('picture');
 const camera = el('camera');
 const frame = el('camera-frame');
-const cameraView = mountCameraView(video, frame, camera);
+const cameraView = mountCameraControls({ screen: video, frame, camera });
 let controller, config;
 
 function soundLabel() {

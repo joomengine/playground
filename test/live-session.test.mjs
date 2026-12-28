@@ -7,6 +7,7 @@ const config = { endpoint: 'https://signal.example', iceServers: null };
 const invite = { room: 'a'.repeat(32), token: 'b'.repeat(64) };
 const iceServers = [{ urls: 'stun:example.test' }];
 const candidate = { candidate: 'candidate:1', sdpMid: '0' };
+const locked = { opacity: 100, allowViewerAdjustments: false };
 
 class Track {
   constructor(kind) { this.kind = kind; this.readyState = 'live'; }
@@ -384,7 +385,7 @@ test('presenter preview reuses the outgoing camera before and after viewers join
   assert.equal(video.readyState, 'ended');
   await host.setCamera(true);
   assert.equal(state().cameraStream, captures[1].source);
-  assert.deepEqual(state().cameraLayout, layout);
+  assert.deepEqual(state().cameraLayout, { ...layout, ...locked });
   host.stop();
   assert.equal(state().cameraStream, null);
   assert.equal(captures[1].video.readyState, 'ended');
@@ -486,7 +487,7 @@ test('camera layout precedes visibility, tracks live changes and reaches late vi
   const initial = { shape: 'round', size: 'medium', x: 1, y: 1 };
   const moved = { shape: 'square', size: 'small', x: 0.375, y: 0 };
   const resized = { ...moved, size: 'large' };
-  assert.deepEqual(state().cameraLayout, initial);
+  assert.deepEqual(state().cameraLayout, { ...initial, ...locked });
   ws.message({ type: 'joined', id: 'a' });
   const first = peers[0].indicator;
   first.open();
@@ -499,7 +500,7 @@ test('camera layout precedes visibility, tracks live changes and reaches late vi
   host.setCameraLayout({ ...resized });
   host.setCameraLayout({ ...resized, x: 2 });
   assert.deepEqual(first.sent.slice(3), [JSON.stringify(resized)]);
-  assert.deepEqual(state().cameraLayout, resized);
+  assert.deepEqual(state().cameraLayout, { ...resized, ...locked });
   const second = peers[1].indicator;
   second.open();
   assert.deepEqual(second.sent, [JSON.stringify(resized), 'on']);
@@ -518,7 +519,48 @@ test('camera layout precedes visibility, tracks live changes and reaches late vi
   assert.equal(state().camera, true);
   host.stop();
   host.setCameraLayout(resized);
-  assert.deepEqual(state().cameraLayout, moved);
+  assert.deepEqual(state().cameraLayout, { ...moved, ...locked });
+});
+
+test('only the presenter sends opacity and viewer permission, before visibility and without new media', async t => {
+  const { options, devices, sockets, peers, state } = browser(t);
+  devices.getUserMedia = async () => new Stream(new Track('video'));
+  const opening = startPresentation(options);
+  await flush();
+  const [ws] = sockets;
+  ws.ready();
+  const host = await opening;
+  await host.setCamera(true);
+  const geometry = { shape: 'square', size: 'medium', x: 1 / 3, y: 1 / 7 };
+  const custom = { opacity: 65, allowViewerAdjustments: true };
+  host.setCameraLayout({ ...geometry, ...custom });
+  ws.message({ type: 'joined', id: 'a' });
+  const first = peers[0].indicator;
+  first.open();
+  assert.deepEqual(first.sent, [JSON.stringify(geometry), JSON.stringify(custom), 'on']);
+  assert.ok(first.sent.every(data => data.length <= 128));
+  const faded = { ...custom, opacity: 10 };
+  host.setCameraLayout({ ...geometry, ...faded });
+  host.setCameraLayout({ ...geometry, ...faded });
+  host.setCameraLayout({ ...geometry, ...faded, opacity: 0 });
+  host.setCameraLayout({ ...geometry, ...faded, allowViewerAdjustments: 'false' });
+  assert.deepEqual(first.sent.slice(3), [JSON.stringify(faded)]);
+  ws.message({ type: 'joined', id: 'b' });
+  const second = peers[1].indicator;
+  second.open();
+  assert.deepEqual(second.sent, [JSON.stringify(geometry), JSON.stringify(faded), 'on']);
+  const revoked = { ...faded, allowViewerAdjustments: false };
+  host.setCameraLayout({ ...geometry, ...revoked });
+  for (const peer of peers) {
+    assert.equal(peer.indicator.sent.at(-1), JSON.stringify(revoked));
+    assert.equal(peer.indicator.onmessage, undefined);
+    assert.equal(peer.slots[2].sender.track, state().cameraStream.getVideoTracks()[0]);
+  }
+  await host.setCamera(false);
+  host.setCameraLayout({ ...geometry, ...locked });
+  await host.setCamera(true);
+  for (const peer of peers) assert.deepEqual(peer.indicator.sent.slice(-3), ['off', JSON.stringify(locked), 'on']);
+  assert.deepEqual(ws.sent.map(message => message.type), ['create', 'offer', 'offer']);
 });
 
 test('a delayed camera attachment cannot restore an inset switched off during replacement', async t => {
@@ -560,7 +602,7 @@ test('viewer accepts only a complete camera layout and keeps visibility independ
   const receive = data => peer.indicator.onmessage({ data });
   const layout = { shape: 'square', size: 'large', x: 0, y: 0.45 };
   receive(JSON.stringify(layout));
-  assert.deepEqual(state().cameraLayout, layout);
+  assert.deepEqual(state().cameraLayout, { ...layout, ...locked });
   assert.equal(state().cameraStream, null);
   receive('on');
   const live = state();
@@ -583,4 +625,36 @@ test('viewer accepts only a complete camera layout and keeps visibility independ
   assert.deepEqual(peer.indicator.sent, []);
   view.stop();
   assert.equal(peer.indicator.onmessage, null);
+});
+
+test('viewer keeps the presenter permission across moves and rejects malformed camera settings', async t => {
+  const { options, sockets, peers, state } = browser(t);
+  const opening = watchPresentation({ ...options, ...invite });
+  const [ws] = sockets;
+  ws.ready('viewer');
+  const view = await opening;
+  assert.equal(view.setCameraLayout, undefined);
+  const channel = peers[0].indicator;
+  const receive = value => channel.onmessage({ data: JSON.stringify(value) });
+  const geometry = { shape: 'round', size: 'large', x: 0, y: 1 };
+  receive(geometry);
+  assert.deepEqual(state().cameraLayout, { ...geometry, ...locked });
+  const settings = { opacity: 85, allowViewerAdjustments: true };
+  receive(settings);
+  const moved = { ...geometry, y: 0 };
+  receive(moved);
+  assert.deepEqual(state().cameraLayout, { ...moved, ...settings });
+  const before = state();
+  for (const value of [
+    { opacity: 30 }, { allowViewerAdjustments: false }, { ...locked, extra: true },
+    { ...locked, x: 0, y: 0 }, { ...moved, opacity: 35 }, { ...moved, ...locked, extra: 1 },
+    ...[0, 9, 101, 27.5, '50', null].map(opacity => ({ ...locked, opacity })),
+    ...[0, 'true', null, {}].map(allowViewerAdjustments => ({ ...locked, allowViewerAdjustments })),
+  ]) {
+    receive(value);
+    assert.equal(state(), before);
+  }
+  receive(locked);
+  assert.deepEqual(state().cameraLayout, { ...moved, ...locked });
+  assert.deepEqual(channel.sent, []);
 });

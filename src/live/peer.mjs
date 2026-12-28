@@ -1,4 +1,4 @@
-import { DEFAULT_CAMERA_LAYOUT, sameCameraLayout } from './camera-layout.mjs';
+import { DEFAULT_CAMERA_LAYOUT, sameCameraGeometry, sameCameraSettings } from './camera-layout.mjs';
 
 /**
  * Each viewer has a single connection. Only the presenter offers, once.
@@ -84,13 +84,20 @@ export function createPeer({ iceServers, screen, microphone, camera, cameraLayou
   }
 
   // Send the latest layout before 'on' on this ordered channel. A late join
-  // or re-enable must never flash an old position. Older peers ignore layout.
+  // or re-enable must never flash an old position. Separate settings keep
+  // geometry compatible with older viewers and each message below 128 bytes.
   function announceCamera() {
     if (closed || indicator.readyState !== 'open') return;
     const visible = camera?.readyState === 'live' && webcam.track === camera;
     try {
-      if (visible && !sameCameraLayout(cameraLayout, announcedLayout)) {
-        indicator.send(JSON.stringify(cameraLayout));
+      if (visible) {
+        const { shape, size, x, y, opacity, allowViewerAdjustments } = cameraLayout;
+        if (!sameCameraGeometry(cameraLayout, announcedLayout)) {
+          indicator.send(JSON.stringify({ shape, size, x, y }));
+        }
+        if (!sameCameraSettings(cameraLayout, announcedLayout)) {
+          indicator.send(JSON.stringify({ opacity, allowViewerAdjustments }));
+        }
         announcedLayout = cameraLayout;
       }
       if (announcedVisible !== visible) {
