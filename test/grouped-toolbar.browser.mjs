@@ -86,6 +86,7 @@ for (const engine of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').spl
     await checkDialog(page, share, '#live-button', '#live-dialog');
     await share.click();
     await checkDialog(page, share, '#share-button', '#share-dialog');
+    assert.equal(await page.locator('#settings-toggle').getAttribute('aria-label'), 'Quick settings');
     await page.locator('#settings-toggle').click();
     await assertVisible(page, ['reset-button', 'backup-button', 'upload-site-button', 'php-version']);
     await page.locator('#settings-toggle').click();
@@ -99,6 +100,18 @@ for (const engine of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').spl
     await page.locator('#focus-restore-top').click({ position: { x: 3, y: 3 } });
     assert.ok(await project.isVisible());
     assert.equal(await theme.getAttribute('data-icon'), 'theme-dark');
+
+    // Longer translated labels must not push the controls onto an extra row.
+    await page.setViewportSize({ width: 940, height: 740 });
+    await page.goto(new URL('?start=0&uiLanguage=de', page.url()).href);
+    await page.locator('#embedded-launch:enabled').waitFor();
+    assert.equal(await tools.getAttribute('aria-label'), 'Werkzeuge');
+    const title = await project.boundingBox();
+    const menu = await tools.boundingBox();
+    assert.ok(menu.y < title.y + title.height && title.y < menu.y + menu.height);
+    await project.press('ArrowDown');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'deploy-editor-button');
+    await page.keyboard.press('Escape');
 
     await page.setViewportSize({ width: 360, height: 740 });
     for (const trigger of [project, tools, share]) {
