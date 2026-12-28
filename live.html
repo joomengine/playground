@@ -28,10 +28,7 @@
   <main>
     <video id="picture" autoplay muted playsinline hidden controls controlslist="nodownload noplaybackrate noremoteplayback" data-i18n-aria-label="live.title"></video>
     <div id="camera-frame" hidden>
-      <video id="camera" autoplay muted playsinline tabindex="0" disablepictureinpicture data-i18n-aria-label="live.camera" data-i18n-title="live.positionCamera"></video>
-      <button id="camera-settings" type="button" popovertarget="camera-menu" aria-expanded="false" data-i18n-title="live.cameraSettings" data-i18n-aria-label="live.cameraSettings" hidden>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor" stroke="none"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></g></svg>
-      </button>
+      <video id="camera" autoplay muted playsinline disablepictureinpicture data-i18n-aria-label="live.camera"></video>
     </div>
     <section id="notice">
       <p id="status" role="status" aria-live="polite" data-i18n="live.connecting">Connecting…</p>

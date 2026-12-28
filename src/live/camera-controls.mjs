@@ -1,4 +1,4 @@
-import { applyTranslations, t } from '../i18n.mjs';
+import { applyTranslations } from '../i18n.mjs';
 import { DEFAULT_CAMERA_LAYOUT } from './camera-layout.mjs';
 
 const el = id => document.getElementById(id);
@@ -25,7 +25,36 @@ function bounds(screen, size) {
     dx: width - edge * 2 - diameter, dy: height - edge - bottom - diameter };
 }
 
-function createMenu(viewer) {
+function placeCamera(frame, target, { x, y, shape, size }, screen = null) {
+  if (frame.hidden) return;
+  const { left, top, diameter, dx, dy } = bounds(screen, size);
+  target.dataset.shape = shape;
+  target.dataset.size = size;
+  Object.assign(frame.style, {
+    left: Math.round(left + x * dx) + 'px', top: Math.round(top + y * dy) + 'px',
+    width: diameter + 'px', height: diameter + 'px',
+  });
+}
+
+// Viewers only render the presenter's layout. A resize changes the available
+// area without changing the position chosen by the presenter.
+export function mountCameraView(screen, frame, camera) {
+  let layout = DEFAULT_CAMERA_LAYOUT;
+  const place = () => placeCamera(frame, camera, layout, screen);
+  new ResizeObserver(place).observe(screen);
+  screen.addEventListener('resize', place);
+  document.addEventListener('fullscreenchange', place);
+  window.addEventListener('resize', place);
+  return {
+    update(available, next = DEFAULT_CAMERA_LAYOUT) {
+      layout = next;
+      frame.hidden = !available;
+      place();
+    },
+  };
+}
+
+function createMenu() {
   const menu = document.createElement('div');
   menu.id = 'camera-menu';
   menu.popover = 'auto';
@@ -52,39 +81,24 @@ function createMenu(viewer) {
   choices('size', 'cameraSize', ['small', 'medium', 'large']);
   button(menu, 'move', 'moveCamera');
   button(menu, 'reset', 'resetCamera');
-  if (viewer) {
-    button(menu, 'follow', 'followPresenter');
-    button(menu, 'toggle', 'hideCamera');
-  }
   applyTranslations(menu);
   document.body.append(menu);
   return menu;
 }
 
-/** The presenter moves a temporary guide, keeping a second webcam image out
- * of the screen capture. Viewers can move their own video independently. */
-export function mountCameraControls({ screen, onChange } = {}) {
-  const viewer = Boolean(screen);
+/** The presenter moves a temporary guide instead of sharing a second camera image. */
+export function mountCameraControls({ onChange }) {
   const trigger = el('camera-settings');
-  const menu = createMenu(viewer);
+  const menu = createMenu();
   const guide = el('camera-placement');
-  const target = viewer ? el('camera') : el('camera-position');
-  const frame = viewer ? el('camera-frame') : target;
-  let shared = DEFAULT_CAMERA_LAYOUT, overrides = {}, hidden = false;
+  const target = el('camera-position');
+  let layout = DEFAULT_CAMERA_LAYOUT;
   let drag, original, pendingFrame;
-  const layout = () => ({ ...shared, ...overrides });
 
   function place() {
-    if (frame.hidden) return;
-    const { x, y, shape, size } = layout();
-    const { left, top, diameter, dx, dy } = bounds(screen, size);
-    target.dataset.shape = shape;
-    target.dataset.size = size;
-    Object.assign(frame.style, {
-      left: Math.round(left + x * dx) + 'px', top: Math.round(top + y * dy) + 'px',
-      width: diameter + 'px', height: diameter + 'px',
-    });
-    if (guide) guide.classList.toggle('hint-below', y < 0.5);
+    if (target.hidden) return;
+    placeCamera(target, target, layout);
+    guide.classList.toggle('hint-below', layout.y < 0.5);
   }
 
   function placeMenu() {
@@ -97,29 +111,15 @@ export function mountCameraControls({ screen, onChange } = {}) {
   }
 
   function render() {
-    const { shape, size } = layout();
+    const { shape, size } = layout;
     for (const button of menu.querySelectorAll('[data-shape], [data-size]')) {
       button.setAttribute('aria-pressed', String(button.dataset.shape === shape || button.dataset.size === size));
-    }
-    if (viewer) {
-      // Keep the same menu reachable when its usual anchor is hidden.
-      frame.hidden = hidden || trigger.hidden;
-      if (hidden && trigger.parentElement === frame) el('fullscreen').before(trigger);
-      if (!hidden && trigger.parentElement !== frame) frame.append(trigger);
-      const toggle = el('camera-toggle');
-      toggle.dataset.i18n = hidden ? 'live.showCamera' : 'live.hideCamera';
-      toggle.textContent = t(toggle.dataset.i18n);
-      el('camera-follow').disabled = !Object.keys(overrides).length;
-      el('camera-move').disabled = hidden;
     }
     place();
   }
 
   function change(patch) {
-    if (viewer) {
-      Object.assign(overrides, patch);
-      render();
-    } else onChange({ ...shared, ...patch });
+    onChange({ ...layout, ...patch });
   }
 
   function stopMoving() {
@@ -143,23 +143,11 @@ export function mountCameraControls({ screen, onChange } = {}) {
     if (size) return change({ size });
     switch (button.id) {
       case 'camera-reset': return change({ x: 1, y: 1 });
-      case 'camera-follow':
-        overrides = {};
-        render();
-        break;
-      case 'camera-toggle':
-        menu.hidePopover();
-        hidden = !hidden;
-        render();
-        trigger.focus({ preventScroll: true });
-        break;
       case 'camera-move':
         menu.hidePopover();
-        if (guide) {
-          original = shared;
-          guide.hidden = target.hidden = false;
-          place();
-        }
+        original = layout;
+        guide.hidden = target.hidden = false;
+        place();
         target.focus({ preventScroll: true });
         break;
     }
@@ -169,7 +157,7 @@ export function mountCameraControls({ screen, onChange } = {}) {
     change({ x: clamp(x, 1), y: clamp(y, 1) });
   }
   target.addEventListener('keydown', event => {
-    const { x, y } = layout();
+    const { x, y } = layout;
     const step = event.shiftKey ? 0.1 : 0.025;
     switch (event.key) {
       case 'ArrowLeft': move(x - step, y); break;
@@ -190,10 +178,10 @@ export function mountCameraControls({ screen, onChange } = {}) {
     if (!event.isPrimary || event.button !== 0 || drag) return;
     event.preventDefault();
     target.setPointerCapture(event.pointerId);
-    drag = { id: event.pointerId, startX: event.clientX, startY: event.clientY, ...layout() };
+    drag = { id: event.pointerId, startX: event.clientX, startY: event.clientY, ...layout };
   });
   function applyDrag(event) {
-    const { dx, dy } = bounds(screen, drag.size);
+    const { dx, dy } = bounds(null, drag.size);
     move(drag.x + (event.clientX - drag.startX) / Math.max(1, dx),
       drag.y + (event.clientY - drag.startY) / Math.max(1, dy));
   }
@@ -208,32 +196,22 @@ export function mountCameraControls({ screen, onChange } = {}) {
     stopMoving();
   });
   target.addEventListener('lostpointercapture', stopMoving);
-  guide?.addEventListener('click', event => {
+  guide.addEventListener('click', event => {
     if (event.target !== guide) return;
-    const { left, top, diameter, dx, dy } = bounds(null, shared.size);
+    const { left, top, diameter, dx, dy } = bounds(null, layout.size);
     move((event.clientX - left - diameter / 2) / dx, (event.clientY - top - diameter / 2) / dy);
     stopMoving();
   });
   window.addEventListener('resize', () => { place(); placeMenu(); });
-  if (screen) {
-    new ResizeObserver(place).observe(screen);
-    screen.addEventListener('resize', place);
-    document.addEventListener('fullscreenchange', place);
-  }
-
   return {
     update(available, next = DEFAULT_CAMERA_LAYOUT) {
-      shared = next;
+      layout = next;
       trigger.hidden = !available;
       if (!available) {
         if (menu.matches(':popover-open')) menu.hidePopover();
         stopMoving();
       }
       render();
-    },
-    reset() {
-      overrides = {};
-      hidden = false;
     },
   };
 }

@@ -8,10 +8,13 @@
 2. Select **Present live** in the toolbar, read the sharing notice and select **Present live** in the dialog. Choose the Playground tab in the browser picker. If your browser only offers windows, use a separate window containing just Playground. The app rejects full monitors when the browser identifies them.
 3. Check the preview and use **Copy link**. Send the link privately. Anyone who has it can join, including someone it was forwarded to. If clipboard access is blocked, copy the text manually before the first viewer connects.
 4. **Microphone** and **Camera** start off. Enable either one in the dialog or from the floating **Live** controls. Only the device you select is requested. Turning it off releases it. If the camera is blocked or disconnected, the screen and microphone keep working. System audio stays off.
-5. Close the dialog with **×** to keep presenting. The **Live** controls show the viewer count and let you switch devices on or off without creating a new link.
-6. With **Camera** on, open **⋮** in the floating controls. Choose **Round** (the default) or **Square**, and **Small**, **Medium** (the default) or **Large**. The video is center-cropped to keep its proportions.
-7. Choose **Move presenter camera** and drag the outline over the shared screen. You can also click a destination, or use arrow keys and press Enter. Escape cancels keyboard positioning. **Reset position** returns it to the bottom right. The outline disappears after placement so the captured tab does not include a second webcam image.
-8. Select **End presentation**, stop sharing in your browser or close the presenting page to end the room for everyone. Ending the presentation releases all shared devices and leaves Joomla running. Reloading the presenter page also ends the session. Start a new presentation for a fresh link.
+5. Close the dialog with **×** to keep presenting. The **Live** toolbar shows the viewer count and lets you switch devices on or off. Turning on **Camera** also opens a muted preview in a floating window. Move that window wherever it suits you. Its position is local to your desktop.
+6. Use the arrow at the end of the toolbar to tuck away both the controls and your preview. The arrow and a red live indicator stay visible. Select the arrow again to restore the toolbar and, if the camera is on, the preview. Closing the preview window also folds the toolbar. **Your screen and any enabled devices keep streaming while folded.** Use the device buttons to stop sharing individual devices.
+7. With **Camera** on, open **⋮** in the toolbar. Choose **Round** (the default) or **Square**, and **Small**, **Medium** (the default) or **Large**. The preview and audience see the same crop. Size applies to the audience inset.
+8. Choose **Move presenter camera** and drag the outline to position the camera for all viewers. You can also click a destination, or use arrow keys and press Enter. Escape cancels keyboard positioning. **Reset position** returns it to the bottom right.
+9. Select **End presentation**, stop sharing in your browser or close the presenting page to end the room for everyone. Ending the presentation releases all shared devices and leaves Joomla running. Reloading the presenter page also ends the session. Start a new presentation for a fresh link.
+
+Playground uses Document Picture-in-Picture for the preview, with a separate browser window as a fallback. If your browser blocks the preview, allow pop-ups for Playground, then fold and expand the controls to retry. The preview uses the same camera feed. Only share the Playground tab or window. Viewers can see the toolbar and placement guide when they appear inside the shared area.
 
 The existing **Share** action creates a deployment link. Use **Download** separately if you want to export the site and distribute it yourself. Live presentations have no recording, package upload or distribution service. A viewer can still record what appears on their own device.
 
@@ -19,7 +22,7 @@ The existing **Share** action creates a deployment link. Use **Download** separa
 
 Open the original invitation and select **Enable sound** for narration. If the presenter enables their camera, the inset follows their chosen shape, size and position, even if you join mid-presentation. **Enter fullscreen** keeps the screen and camera together.
 
-Hover over the inset or use the keyboard to reach **⋮**. On touchscreens the button is visible on the inset. You can drag the camera or change its shape and size for your own view. Each setting follows the presenter until you change it. Choose **Follow presenter** to rejoin their layout. If you choose **Hide presenter camera**, the **⋮** button moves to the header so you can show the camera again. You never need to grant screen, camera or microphone access.
+Only the presenter controls the camera's visibility, position, shape and size. Viewers control their own sound, fullscreen and exit. You never need to grant screen, camera or microphone access.
 
 Select **Leave** to disconnect just your viewer and return to the Playground landing page. When a presentation ends or the link fails, select **Back to Playground**. Neither action starts a site or connects to a running site in another tab.
 

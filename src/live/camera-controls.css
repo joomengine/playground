@@ -1,4 +1,4 @@
-/* Shared presentation and viewer camera settings. */
+/* Presenter settings and the common camera crop. */
 #camera-menu {
   position: fixed; inset: auto; margin: 0; padding: 12px; overflow: auto; box-sizing: border-box;
   width: min(19rem, 100vw - 16px); max-height: calc(100dvh - 16px);
@@ -23,11 +23,11 @@
   border: 1.5px solid currentColor; border-radius: 50%; vertical-align: -.1em;
 }
 #camera-menu [data-shape=square]::before { border-radius: 20%; }
-#camera-menu #camera-toggle { color: #ffda8b; }
+#camera-position { cursor: grab; touch-action: none; user-select: none; }
 #camera-position, #camera {
-  border-radius: 50%; cursor: grab; touch-action: none; user-select: none;
+  border-radius: 50%;
   border: 2px solid #ffffffdb; box-shadow: 0 3px 18px #05081f5c;
 }
 #camera-position[data-shape=square], #camera[data-shape=square] { border-radius: 14%; }
-#camera-position:active, #camera:active { cursor: grabbing; }
-#camera-position:focus-visible, #camera:focus-visible { outline: 3px solid #ffda8b; outline-offset: 3px; }
+#camera-position:active { cursor: grabbing; }
+#camera-position:focus-visible { outline: 3px solid #ffda8b; outline-offset: 3px; }
