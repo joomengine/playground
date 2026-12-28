@@ -2,6 +2,8 @@ import { ACTION_ICONS } from './icon-data.mjs';
 
 // Local artwork extends the supplied set; the upload keeps its download tray.
 const derivedIcons = Object.freeze({
+  tools: '<svg viewBox="0 0 24 24" fill="none"><path stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M21 7a6 6 0 0 1-7.7 6L6 20.3a2.3 2.3 0 0 1-3.3-3.2L10 9.8A6 6 0 0 1 17 2l-4 4 4 4 4-4z"/></svg>',
+  'quick-settings': '<svg viewBox="0 0 24 24" fill="none"><path stroke="currentColor" stroke-linecap="round" stroke-width="2" d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9M8 4v4m8 2v4m-6 2v4"/></svg>',
   mail: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v12h16V6z"/><path d="m4 6 8 6 8-6v2l-8 6-8-6z"/></svg>',
   'upload-site': ACTION_ICONS['download-site'].replace('M13 10h5l-6 6-6-6h5V3h2v7z', 'M13 9h5l-6-6-6 6h5v7h2V9z'),
 });

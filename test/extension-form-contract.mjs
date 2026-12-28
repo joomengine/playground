@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { clickToolbarAction } from './toolbar-actions.mjs';
 
 /** Native validation must reveal fields inside a deployment dialog closed before Launch. */
 export async function assertExtensionFormValidation(page) {
@@ -8,12 +9,12 @@ export async function assertExtensionFormValidation(page) {
   const originalJSON = await json.inputValue();
   const originallyOpen = await dialog.isVisible();
   const advancedOriginallyOpen = await advanced.getAttribute('open') !== null;
-  if (!originallyOpen) await page.locator('#deploy-editor-button').click();
+  if (!originallyOpen) await clickToolbarAction(page, '#deploy-editor-button');
   if (advancedOriginallyOpen) await advanced.locator('summary').click();
 
   await page.locator('#package-url').fill('https://[');
   await dialog.locator('[data-close-dialog]').click();
-  await page.locator('#launch-button').click();
+  await clickToolbarAction(page, '#launch-button');
   await page.locator('#deploy-dialog[open]').waitFor();
   assert.equal(await page.locator('#package-url').evaluate(input => document.activeElement === input), true,
     'Launch reveals and focuses an invalid URL after the deployment dialog has been closed.');
@@ -25,7 +26,7 @@ export async function assertExtensionFormValidation(page) {
   const unfinishedJSON = '[{"url":"https://example.org/unfinished-package.zip"';
   await json.fill(unfinishedJSON);
   await dialog.locator('[data-close-dialog]').click();
-  await page.locator('#launch-button').click();
+  await clickToolbarAction(page, '#launch-button');
   await page.locator('#deploy-dialog[open]').waitFor();
   assert.equal(await json.isVisible(), true, 'Launch reveals the Advanced JSON editor containing an error.');
   assert.equal(await json.evaluate(input => document.activeElement === input), true,

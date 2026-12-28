@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
 import { createStaticServer, prepareBrowserEnvironment } from './server.mjs';
+import { clickToolbarAction } from './toolbar-actions.mjs';
 import { withPinnedCatalog } from './dynamic-catalog-fixture.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -230,8 +231,7 @@ test('complete site ZIP roundtrip preserves edits and credentials independently'
       assert.equal(await ui.locator('#header-feedback').textContent(), 'Package validated.');
       const importedKey = await ui.locator('#storage-key').inputValue();
       assert.notEqual(importedKey, configuration.storageKey);
-      await ui.locator('#settings-toggle').click();
-      await ui.locator('#credentials-button').click();
+      await clickToolbarAction(ui, '#credentials-button');
       await ui.locator('#credentials-dialog').waitFor({ state: 'visible' });
       assert.equal(await ui.locator('#credential-username').inputValue(), configuration.admin.username);
       assert.equal(await ui.locator('#credential-password').inputValue(), configuration.admin.password);
@@ -249,7 +249,7 @@ test('complete site ZIP roundtrip preserves edits and credentials independently'
         }
         const sourceKey = await ui.locator('#storage-key').inputValue();
         const previousFrameURL = await ui.evaluate(() => document.getElementById('site-frame')?.getAttribute('src'));
-        await ui.locator('#deploy-editor-button').click();
+        await clickToolbarAction(ui, '#deploy-editor-button');
         await ui.locator('#site-name').fill(sourceOpen ? 'Copy from open upload' : 'Copy from closed upload');
         if (sourceOpen) {
           await ui.locator('#admin-username').fill('copiedadmin');
@@ -286,8 +286,7 @@ test('complete site ZIP roundtrip preserves edits and credentials independently'
         assert.equal(await ui.evaluate(async url => (await fetch(url)).text(), copiedProof), 'Edited source file');
         const state = await ui.evaluate(async url => (await fetch(url)).json(), copiedProof.replace('roundtrip-proof.txt', 'roundtrip-state.php'));
         assert.deepEqual(state, { menu: 'Manual menu settings', template_styles: 'Manual template_styles settings', row: 'Edited database row' });
-        if (!await ui.locator('#credentials-button').isVisible()) await ui.locator('#settings-toggle').click();
-        await ui.locator('#credentials-button').click();
+        await clickToolbarAction(ui, '#credentials-button');
         await ui.locator('#credentials-dialog').waitFor({ state: 'visible' });
         assert.equal(await ui.locator('#credential-username').inputValue(), 'copiedadmin');
         assert.equal(await ui.locator('#credential-password').inputValue(), 'Independent-copy-password-567!');

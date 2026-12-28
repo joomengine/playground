@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { clickToolbarAction } from './toolbar-actions.mjs';
 import { probeSyntheticRedirect, startRedirectTrace, recordVerifiedRedirectDiagnostic } from './firefox-redirect-probe.mjs';
 
 /** Reproduce issue #5 through the prepared JCB UI: Automatic persistence must survive a page reload without Stop. */
@@ -31,8 +32,7 @@ export async function assertJcbHardReload(page, { redirectProbe, timeout = 240_0
     }, undefined, { timeout });
   };
   const credentials = async () => {
-    if (!(await page.locator('#settings').isVisible())) await page.locator('#settings-toggle').click();
-    await page.locator('#credentials-button').click();
+    await clickToolbarAction(page, '#credentials-button');
     await page.locator('#credentials-dialog').waitFor({ state: 'visible' });
     const result = { username: await page.locator('#credential-username').inputValue(), password: await page.locator('#credential-password').inputValue() };
     await page.locator('#credentials-dialog [data-close-dialog]').click();

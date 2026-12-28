@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { chromium, firefox } from 'playwright';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createStaticServer, prepareBrowserEnvironment } from './server.mjs';
+import { clickToolbarAction, showToolbarAction } from './toolbar-actions.mjs';
 import { withPinnedCatalog } from './dynamic-catalog-fixture.mjs';
 import { createNetworkFixture } from './network-fixture.mjs';
 import { assertBrowserRequestBodies } from './browser-request-contract.mjs';
@@ -284,7 +285,7 @@ async function showQuickSettings(page) {
 }
 
 async function showDeployEditor(page, { advanced = false } = {}) {
-  if (!(await page.locator('#deploy-dialog').isVisible())) await page.locator('#deploy-editor-button').click();
+  if (!(await page.locator('#deploy-dialog').isVisible())) await clickToolbarAction(page, '#deploy-editor-button');
   if (advanced && await page.locator('#advanced-settings').getAttribute('open') === null) await page.locator('#advanced-settings > summary').click();
 }
 
@@ -413,7 +414,7 @@ async function launchStagedSite(page) {
   const previous = await page.locator('#site-frame').elementHandle();
   const key = await page.locator('#storage-key').inputValue();
   try {
-    await page.locator('#launch-button').click();
+    await clickToolbarAction(page, '#launch-button');
     await continueLiveReplacement(page);
     await page.waitForFunction(({ previous, key }) => {
       if (!document.getElementById('error-view').hidden) return true;
@@ -440,7 +441,6 @@ async function stageSavedSite(page, key) {
 }
 
 async function saveRunningSite(page) {
-  await showSiteActions(page);
   await page.locator('#save-state').filter({ hasText: /^Saved locally/i }).waitFor({ timeout: requestTimeout });
 }
 
@@ -1433,8 +1433,7 @@ for (const name of browserNames) {
         await renderedSiteFrame(page);
         assert.deepEqual(await previewContract(page), afterSwitch, 'Launching an altered link must preserve the original saved site.');
         page.testStep = 'deployment editor creates an independent site and preserves saved sites';
-        await showSiteActions(page);
-        await page.locator('#deploy-editor-button').click();
+        await clickToolbarAction(page, '#deploy-editor-button');
         await page.locator('#deploy-dialog').waitFor({ state: 'visible' });
         await page.locator('#site-name').fill('Independent deployment site');
         assert.equal(await page.locator('#site-frame').count(), 1);
@@ -1455,7 +1454,6 @@ for (const name of browserNames) {
         assert.notEqual(await page.locator('#storage-key').inputValue(), savedKey);
         await dismissAutomaticTour(page);
         assert.equal((await previewContract(page)).database, null, 'New site must install an independent database.');
-        await showQuickSettings(page);
         await stageSavedSite(page, savedKey);
         assert.equal((await previewContract(page)).database, null, 'Selecting a saved site does not launch it.');
         page.testStep = 'rename preserves an inactive name draft across route and save updates';
@@ -1543,13 +1541,16 @@ for (const name of browserNames) {
           return !site || JSON.parse(site.textContent).features?.header !== false;
         });
         if (manifest.live.enabled && headerEnabled) {
-          await page.locator('#live-button').click();
+          await clickToolbarAction(page, '#live-button');
           await page.locator('#live-dialog #live-start').waitFor({ state: 'visible' });
           assert.equal(await page.locator('#live-controls').isVisible(), false);
           await page.locator('#live-dialog [data-close-dialog]').click();
-        } else assert.equal(await page.locator('#live-button').isVisible(), false);
+        } else {
+          await showToolbarAction(page, '#share-button');
+          assert.equal(await page.locator('#live-button').isVisible(), false);
+        }
         page.testStep = 'share exposes the full public configuration';
-        await page.locator('#share-button').click();
+        await clickToolbarAction(page, '#share-button');
         await page.locator('#share-dialog').waitFor({ state: 'visible' });
         const link = await page.locator('#share-url').inputValue();
         await assertImmediateShareOption(page);
@@ -1572,8 +1573,7 @@ for (const name of browserNames) {
           assert.match(await page.frameLocator('#site-frame').locator('html').getAttribute('lang'), /^en-GB$/i);
         }
         page.testStep = 'retain temporary files, SQL and credentials';
-        await showSiteActions(page);
-        await page.locator('#credentials-button').click();
+        await clickToolbarAction(page, '#credentials-button');
         const credentials = { username: await page.locator('#credential-username').inputValue(), password: await page.locator('#credential-password').inputValue() };
         assert.ok(credentials.username && credentials.password.length >= 16);
         assert.ok(!link.includes(credentials.password));
@@ -1586,8 +1586,7 @@ for (const name of browserNames) {
         await saveRunningSite(page);
         assert.equal(await page.locator('#site-frame').getAttribute('src'), liveURL, 'Automatic persistence must not replace the running runtime.');
         assert.deepEqual(await previewContract(page), marker);
-        await showSiteActions(page);
-        await page.locator('#credentials-button').click();
+        await clickToolbarAction(page, '#credentials-button');
         assert.equal(await page.locator('#credential-username').inputValue(), credentials.username);
         assert.equal(await page.locator('#credential-password').inputValue(), credentials.password);
         await page.locator('#credentials-dialog [data-close-dialog]').click();
@@ -1611,8 +1610,7 @@ for (const name of browserNames) {
             return original.call(this, message, ...options);
           };
         });
-        await showSiteActions(page);
-        await page.locator('#deploy-editor-button').click();
+        await clickToolbarAction(page, '#deploy-editor-button');
         await page.locator('#deploy-dialog').waitFor({ state: 'visible' });
         await page.locator('#site-name').fill('Unlaunched deployment after save failure');
         assert.deepEqual(await previewContract(page), marker, 'Staging a new site must not flush or close the running one.');
@@ -1629,8 +1627,7 @@ for (const name of browserNames) {
           'An unsuccessful save must keep the current owner inbox.');
         await page.evaluate(() => { window.__restoreFailedSwitch(); delete window.__restoreFailedSwitch; });
         page.testStep = 'apply and verify PHP settings without losing data';
-        await showSiteActions(page);
-        await page.locator('#php-settings-button').click();
+        await clickToolbarAction(page, '#php-settings-button');
         assert.equal(await page.locator('#ini-execution').inputValue(), '300');
         assert.equal(await page.locator('#ini-input').inputValue(), '300');
         await page.locator('#ini-execution').fill('60');

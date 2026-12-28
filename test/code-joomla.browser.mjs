@@ -4,6 +4,7 @@ import path from 'node:path';
 import { mkdir } from 'node:fs/promises';
 import { chromium, firefox } from 'playwright';
 import { createStaticServer, prepareBrowserEnvironment } from './server.mjs';
+import { clickToolbarAction, showToolbarAction } from './toolbar-actions.mjs';
 
 const browsers = { chromium, firefox };
 const directory = path.resolve(process.env.PLAYGROUND_DIST || 'dist');
@@ -111,6 +112,7 @@ for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split
       await page.waitForFunction(() => document.getElementById('site-frame')
         || !document.getElementById('error-view').hidden, undefined, { timeout: 120_000 });
       assert.equal(await page.locator('#error-view').isVisible(), false, await page.locator('#error-message').textContent());
+      await showToolbarAction(page, '#code-button');
       await page.locator('#code-button:enabled').waitFor();
       const site = await (await page.locator('#site-frame').elementHandle()).contentFrame();
       await site.waitForURL(url => url.pathname.includes('/__site/'), { waitUntil: 'load' });
@@ -120,7 +122,7 @@ for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split
         window.originalSiteFrame = document.getElementById('site-frame');
         window.originalSiteDocument = window.originalSiteFrame.contentDocument;
       });
-      await page.locator('#code-button').click();
+      await clickToolbarAction(page, '#code-button');
       const editor = page.frameLocator('.jec-workbench-frame');
       await editor.locator('.monaco-workbench').waitFor({ timeout: 60_000 });
       assert.ok(codeRequests.some(url => url.includes('/assets/code/')), 'The actual Code button loads the workbench assets.');
@@ -145,10 +147,11 @@ for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split
       const draftLine = editor.locator('.monaco-editor .view-line').filter({ hasText: 'Rocket entrypoint unsaved proof' });
       await draftLine.first().waitFor();
       for (const hide of ['#code-button', '#code-button', '.jec-window-controls [data-i18n-aria-label="code.hide"]']) {
-        await page.locator(hide).click();
+        if (hide === '#code-button') await clickToolbarAction(page, hide);
+        else await page.locator(hide).click();
         await page.locator('.jec-panel').waitFor({ state: 'hidden' });
         assert.equal(await page.locator('#code-button').getAttribute('aria-expanded'), 'false');
-        await page.locator('#code-button').click();
+        await clickToolbarAction(page, '#code-button');
         await page.locator('.jec-panel').waitFor({ state: 'visible' });
         assert.equal(await page.locator('#code-button').getAttribute('aria-expanded'), 'true');
         assert.equal(await page.evaluate(() => document.querySelector('.jec-workbench-frame') === window.originalEditorFrame

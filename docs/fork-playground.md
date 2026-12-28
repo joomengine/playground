@@ -37,7 +37,7 @@ footer belong to Field Notes. [Example profile and recipe](../examples/fork-site
 
 | File in your fork | Purpose |
 | --- | --- |
-| `site/playground.json` | Optional site name, branding, features, PHP version, startup and reset defaults, public URL and [Live settings](#configure-live-presentations). |
+| `site/playground.json` | Optional site name, branding, features, [toolbar layout](#choose-a-toolbar-layout), PHP version, startup and reset defaults, public URL and [Live settings](#configure-live-presentations). |
 | `site/deploys/catalog.json` | Optional complete list of visible deployments, their order and defaults. Without it, the official catalog supplies the list. |
 | `site/deploys/<id>.json` | Complete recipe for a listed ID. This takes precedence over the upstream recipe with that ID. |
 | `site/assets/` | Brand images, favicon and assets referenced by the theme. |
@@ -131,6 +131,32 @@ rejects `"credits": false`. About lists the upstream projects and their licenses
 The distribution includes the original `LICENSE`, `NOTICE` and dependency notices.
 Keep About, its links and the notices usable when writing custom CSS. Fork
 owners control the source and styles they distribute.
+
+### Choose a toolbar layout
+
+Forks keep the **classic** toolbar by default. This applies to source builds
+and to sites that download the official engine, even when the fork has no
+`site/playground.json`. Only source builds with `GITHUB_REPOSITORY` set to
+`joomengine/playground` default to the **grouped** toolbar. Local builds with
+no repository identity use the classic layout.
+
+To opt in, merge `toolbarLayout` into the existing `defaults` object in
+`site/playground.json` and rebuild the site.
+
+```json
+{
+  "schemaVersion": 1,
+  "defaults": { "toolbarLayout": "grouped" }
+}
+```
+
+The grouped layout puts deployment actions under the site name, developer
+tools under **Tools**, and presentation controls under **Share**. Existing
+feature flags, branding, toolbar Reset and [extension downloads](#offer-extension-downloads)
+still apply. If your stylesheet targets a button's parent or position, check it
+after opting in because the group can change its parent. Use the button ID
+and scope grouped styles in `site/theme.css` with `html[data-toolbar-layout="grouped"]`.
+Set `toolbarLayout` to `"classic"` to switch back.
 
 ### Skip the countdown and put Reset site beside Admin
 
@@ -470,7 +496,7 @@ The [catalog schema](../deploys/catalog.schema.json) and [recipe schema](../depl
 
 ## Exact site-profile and branding conventions
 
-The supported top-level keys in `site/playground.json` are `schemaVersion`, `publicUrl`, `brand`, `features`, `defaults` and [`live`](#configure-live-presentations). Use schema version 1. Unknown profile keys and unknown feature names fail the build. Each optional feature takes a JSON boolean. Under `defaults`, `immediate` and `toolbarReset` take JSON booleans and `phpVersion` takes a **string** such as `"8.4"`. Choose a minor shipped by the engine and compatible with the default deployment. Joomla-major defaults belong in the deployment catalog.
+The supported top-level keys in `site/playground.json` are `schemaVersion`, `publicUrl`, `brand`, `features`, `defaults` and [`live`](#configure-live-presentations). Use schema version 1. Unknown profile keys and unknown feature names fail the build. Each optional feature takes a JSON boolean. Under `defaults`, `immediate` and `toolbarReset` take JSON booleans, [`toolbarLayout`](#choose-a-toolbar-layout) accepts `"classic"` or `"grouped"`, and `phpVersion` takes a **string** such as `"8.4"`. Choose a minor shipped by the engine and compatible with the default deployment. Joomla-major defaults belong in the deployment catalog.
 
 - **Identity.** Setting `brand.name` without a logo produces a text wordmark. The title falls back to the name; set `brand.title` for a different browser-tab title. Set `productLabel` for the short label beside the wordmark and `description` for the HTML description.
 - **Images.** A single logo string works for both themes. In the object form, a single supplied light or dark asset also covers both themes. Image paths start with `assets/`, relative to `site/`; match filename case exactly. Supported extensions are `.svg`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.avif` and `.ico`. The favicon accepts the same local path convention.
