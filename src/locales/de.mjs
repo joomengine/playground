@@ -1,7 +1,7 @@
 export default Object.freeze({
   "live.present": "Live präsentieren",
   "live.title": "Live-Präsentation",
-  "live.intro": "Wählen Sie den Playground-Tab oder ein Fenster, in dem nur Playground geöffnet ist. Alle, die den Link haben, sehen alles, was Sie teilen, einschließlich der Live-Steuerelemente und bei eingeschalteter Kamera auch des Kamerabilds. Blenden Sie private Informationen vor der Freigabe aus.",
+  "live.intro": "Wählen Sie im Freigabedialog Ihres Browsers nur diesen Playground-Tab aus. Die Freigabe von Fenstern, Apps und ganzen Bildschirmen ist gesperrt. Alle, die den Link haben, sehen alles, was Sie teilen, einschließlich der Live-Steuerelemente und bei eingeschalteter Kamera auch des Kamerabilds. Blenden Sie private Informationen vor der Freigabe aus.",
   "live.mic": "Mikrofon",
   "live.camera": "Kamera",
   "live.stop": "Präsentation beenden",
@@ -19,6 +19,7 @@ export default Object.freeze({
   "live.connection": "Verbindung fehlgeschlagen. Versuchen Sie es erneut oder prüfen Sie Ihre Netzwerkverbindung.",
   "live.unsupported": "Dieser Browser unterstützt keine Live-Präsentationen.",
   "live.capture": "Die Bildschirmfreigabe wurde abgebrochen oder blockiert.",
+  "live.tabRequired": "Wählen Sie diesen Playground-Tab aus. Wenn Ihr Browser den Tab nicht überprüfen kann, verwenden Sie zum Präsentieren einen unterstützten Browser. Zusehen können Sie weiterhin hier.",
   "live.micError": "Der Zugriff auf das Mikrofon ist nicht möglich.",
   "live.cameraError": "Der Zugriff auf die Kamera ist nicht möglich.",
   "live.sound": "Ton einschalten",

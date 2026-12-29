@@ -12,7 +12,7 @@ export function readInvitation(hash) {
 
 export function messageKey(code) {
   switch (code) {
-    case 'full': case 'ended': case 'unsupported': case 'capture': case 'unavailable':
+    case 'full': case 'ended': case 'unsupported': case 'capture': case 'unavailable': case 'tabRequired':
       return 'live.' + code;
     case 'invalid': case 'expired': case 'denied': return 'live.invalid';
     case 'microphone': return 'live.micError';

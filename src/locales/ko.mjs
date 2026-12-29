@@ -1,7 +1,7 @@
 export default Object.freeze({
   "live.present": "실시간 발표 시작",
   "live.title": "실시간 발표",
-  "live.intro": "Playground 탭이나 Playground만 열려 있는 창을 선택하세요. 링크가 있는 사람은 누구나 실시간 발표 제어 버튼과 카메라를 켰을 때의 영상을 포함해 공유 화면의 모든 내용을 볼 수 있습니다. 공유하기 전에 개인 정보를 숨기세요.",
+  "live.intro": "브라우저에서 공유할 대상을 묻는 메시지가 표시되면 이 Playground 탭만 선택하세요. 창, 앱 또는 전체 화면은 공유할 수 없습니다. 링크가 있는 사람은 누구나 실시간 발표 제어 버튼과 카메라를 켰을 때의 영상을 포함해 공유 화면의 모든 내용을 볼 수 있습니다. 공유하기 전에 개인 정보를 숨기세요.",
   "live.mic": "마이크",
   "live.camera": "카메라",
   "live.stop": "발표 종료",
@@ -19,6 +19,7 @@ export default Object.freeze({
   "live.connection": "연결하지 못했습니다. 다시 시도하거나 네트워크를 확인하세요.",
   "live.unsupported": "이 브라우저는 실시간 발표를 지원하지 않습니다.",
   "live.capture": "화면 공유가 취소되었거나 차단되었습니다.",
+  "live.tabRequired": "이 Playground 탭을 선택하세요. 브라우저에서 탭을 확인할 수 없다면 지원되는 브라우저로 발표하세요. 여기서도 계속 시청할 수 있습니다.",
   "live.micError": "마이크에 액세스할 수 없습니다.",
   "live.cameraError": "카메라에 액세스할 수 없습니다.",
   "live.sound": "소리 켜기",

@@ -8,8 +8,8 @@ const invite = { room: 'a'.repeat(32), token: 'b'.repeat(64) };
 const iceServers = [{ urls: 'stun:example.test' }];
 const candidate = { candidate: 'candidate:1', sdpMid: '0' };
 
-class Track {
-  constructor(kind) { this.kind = kind; this.readyState = 'live'; }
+class Track extends EventTarget {
+  constructor(kind) { super(); this.kind = kind; this.readyState = 'live'; }
   stop() { this.readyState = 'ended'; }
   end() { this.stop(); this.onended?.(); }
 }
@@ -27,9 +27,12 @@ function browser(t) {
   const peers = [], sockets = [], states = [], displays = [], microphones = [];
   const screen = new Track('video'), page = new EventTarget();
   const devices = {
+    setCaptureHandleConfig(config) { devices.capture = config; },
     async getDisplayMedia(options) { displays.push(options); return new Stream(screen); },
     async getUserMedia(options) { microphones.push(options); return new Stream(new Track('audio')); },
   };
+  screen.getSettings = () => ({ displaySurface: 'browser' });
+  screen.getCaptureHandle = () => ({ origin: location.origin, handle: devices.capture.handle });
   class Socket {
     static OPEN = 1;
     sent = [];
@@ -80,6 +83,7 @@ function browser(t) {
     close() { this.state('closed'); }
   }
   for (const [key, value] of Object.entries({
+    location: { origin: 'https://playground.example' },
     navigator: { mediaDevices: devices }, WebSocket: Socket, RTCPeerConnection: Peer, MediaStream: Stream,
     addEventListener: page.addEventListener.bind(page), removeEventListener: page.removeEventListener.bind(page),
   })) {
@@ -242,12 +246,100 @@ test('rejected ICE candidates do not discard other routes before or after connec
   view.stop();
 });
 
-test('a browser returning a full monitor releases the display before contacting the Worker', async t => {
-  const { options, screen, sockets } = browser(t);
-  screen.getSettings = () => ({ displaySurface: 'monitor' });
-  await assert.rejects(startPresentation(options), { code: 'capture' });
-  assert.equal(screen.readyState, 'ended');
+test('only the requesting tab can start a room, even when a different tab shares its origin', async t => {
+  for (const [name, change] of [
+    ...['monitor', 'window', 'application', undefined].map(surface =>
+      [String(surface), screen => { screen.getSettings = () => ({ displaySurface: surface }); }]),
+    ['unreadable settings', screen => { screen.getSettings = () => { throw new Error('Unavailable'); }; }],
+    ['missing API', screen => { delete screen.getCaptureHandle; }],
+    ['unidentified tab', screen => { screen.getCaptureHandle = () => null; }],
+    ['other Playground', screen => { screen.getCaptureHandle = () => ({ origin: location.origin, handle: 'other' }); }],
+    ['wrong origin', (screen, devices) => {
+      screen.getCaptureHandle = () => ({ origin: 'https://other.example', handle: devices.capture.handle });
+    }],
+  ]) await t.test(name, async t => {
+    const { options, screen, sockets, devices } = browser(t);
+    const audio = new Track('audio');
+    devices.getDisplayMedia = async () => new Stream(screen, audio);
+    change(screen, devices);
+    await assert.rejects(startPresentation(options), { code: 'tabRequired' });
+    assert.equal(screen.readyState, 'ended');
+    assert.equal(audio.readyState, 'ended');
+    assert.deepEqual(devices.capture, {});
+    assert.deepEqual(sockets, []);
+  });
+});
+
+test('a browser without Capture Handle can watch without opening the picker', async t => {
+  const { options, devices, displays, sockets } = browser(t);
+  delete devices.setCaptureHandleConfig;
+  await assert.rejects(startPresentation(options), { code: 'tabRequired' });
+  assert.deepEqual(displays, []);
   assert.deepEqual(sockets, []);
+  const joining = watchPresentation({ ...options, ...invite });
+  sockets[0].ready('viewer');
+  (await joining).stop();
+});
+
+test('a capture handle is origin-scoped, fresh on retry and cleared after cancellation', async t => {
+  const { options, devices, sockets } = browser(t);
+  const handles = [];
+  devices.getDisplayMedia = async () => {
+    const { permittedOrigins, exposeOrigin, handle } = devices.capture;
+    assert.deepEqual(permittedOrigins, [location.origin]);
+    assert.equal(exposeOrigin, true);
+    assert.match(handle, /^[a-f0-9]{32}$/);
+    handles.push(handle);
+    throw new Error('Cancelled');
+  };
+  for (let i = 0; i < 2; i++) {
+    await assert.rejects(startPresentation(options), { code: 'capture' });
+    assert.deepEqual(devices.capture, {});
+  }
+  assert.equal(new Set(handles).size, 2);
+  assert.deepEqual(sockets, []);
+});
+
+test('a source change before the socket opens cannot create a room', async t => {
+  const { options, screen, sockets } = browser(t);
+  const opening = startPresentation(options);
+  await flush();
+  screen.getCaptureHandle = () => null;
+  sockets[0].open();
+  await assert.rejects(opening, { code: 'tabRequired' });
+  assert.deepEqual(sockets[0].sent, []);
+  assert.equal(screen.readyState, 'ended');
+});
+
+test('identity loss stops everyone and all devices even if the browser misses a change event', async t => {
+  for (const trigger of ['capturehandlechange', 'configurationchange', 'join', 'heartbeat']) await t.test(trigger, async t => {
+    const { options, screen, devices, sockets, peers, state } = browser(t);
+    t.mock.timers.enable({ apis: ['setInterval'] });
+    const opening = startPresentation(options);
+    await flush();
+    const [ws] = sockets;
+    ws.ready();
+    const host = await opening;
+    ws.message({ type: 'joined', id: 'first' });
+    await host.setMicrophone(true);
+    const mic = peers[0].slots[1].sender.track;
+    devices.getUserMedia = async () => new Stream(new Track('video'));
+    await host.setCamera(true);
+    const [camera] = state().cameraStream.getVideoTracks();
+    screen.dispatchEvent(new Event('configurationchange'));
+    assert.equal(screen.readyState, 'live');
+    if (trigger === 'configurationchange') screen.getSettings = () => ({ displaySurface: 'window' });
+    else screen.getCaptureHandle = () => null;
+    if (trigger === 'join') ws.message({ type: 'joined', id: 'second' });
+    else if (trigger === 'heartbeat') t.mock.timers.tick(30_000);
+    else screen.dispatchEvent(new Event(trigger));
+    assert.equal(state().error, 'tabRequired');
+    assert.equal(peers.length, 1);
+    assert.equal(peers[0].connectionState, 'closed');
+    assert.ok([screen, mic, camera].every(track => track.readyState === 'ended'));
+    assert.deepEqual(ws.sent.at(-1), { type: 'end' });
+    assert.deepEqual(devices.capture, {});
+  });
 });
 
 test('a presenter cannot start without a valid Worker-issued invitation', async t => {

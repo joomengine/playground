@@ -1,7 +1,7 @@
 export default Object.freeze({
   "live.present": "Present live",
   "live.title": "Live presentation",
-  "live.intro": "Choose the Playground tab or a window with only Playground open. Anyone with the link can see everything you share, including the Live controls and your camera when it’s on. Hide private details before sharing.",
+  "live.intro": "When your browser asks what to share, select only this Playground tab. Sharing a window, an app or your entire screen is blocked. Anyone with the link can see everything you share, including the Live controls and your camera when it’s on. Hide private details before sharing.",
   "live.mic": "Microphone",
   "live.camera": "Camera",
   "live.stop": "End presentation",
@@ -19,6 +19,7 @@ export default Object.freeze({
   "live.connection": "Connection failed. Try again or check your network.",
   "live.unsupported": "This browser does not support live presentations.",
   "live.capture": "Screen sharing was cancelled or blocked.",
+  "live.tabRequired": "Select this Playground tab. If your browser can’t verify the tab, use a supported browser to present. You can still watch here.",
   "live.micError": "Microphone access is unavailable.",
   "live.cameraError": "Camera access is unavailable.",
   "live.sound": "Enable sound",
