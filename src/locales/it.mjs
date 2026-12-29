@@ -1,7 +1,7 @@
 export default Object.freeze({
   "live.present": "Presenta in diretta",
   "live.title": "Presentazione in diretta",
-  "live.intro": "Scegli la scheda di Playground o una finestra in cui sia aperto solo Playground. Chiunque abbia il link potrà vedere tutto ciò che condividi, compresi i comandi della diretta e le immagini della videocamera quando è attiva. Nascondi le informazioni private prima di avviare la condivisione.",
+  "live.intro": "Quando il browser ti chiede cosa condividere, scegli solo questa scheda di Playground. Non è consentito condividere una finestra, un’app o l’intero schermo. Chiunque abbia il link potrà vedere tutto ciò che condividi, compresi i comandi della diretta e le immagini della videocamera quando è attiva. Nascondi le informazioni private prima di avviare la condivisione.",
   "live.mic": "Microfono",
   "live.camera": "Videocamera",
   "live.stop": "Termina presentazione",
@@ -19,6 +19,7 @@ export default Object.freeze({
   "live.connection": "Connessione non riuscita. Riprova o verifica la connessione di rete.",
   "live.unsupported": "Questo browser non supporta le presentazioni in diretta.",
   "live.capture": "La condivisione dello schermo è stata annullata o bloccata.",
+  "live.tabRequired": "Scegli questa scheda di Playground. Se il browser non può verificarla, usa un browser supportato per la presentazione. Puoi comunque seguire le presentazioni qui.",
   "live.micError": "L’accesso al microfono non è disponibile.",
   "live.cameraError": "L’accesso alla videocamera non è disponibile.",
   "live.sound": "Attiva audio",

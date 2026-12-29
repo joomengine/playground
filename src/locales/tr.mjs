@@ -1,7 +1,7 @@
 export default Object.freeze({
   "live.present": "Canlı sunum yap",
   "live.title": "Canlı sunum",
-  "live.intro": "Playground sekmesini veya yalnızca Playground’un açık olduğu bir pencereyi seçin. Bağlantıya sahip herkes canlı yayın denetimleri ve kameranız açıkken kamera görüntüsü de dahil olmak üzere paylaştığınız her şeyi görebilir. Paylaşmaya başlamadan önce özel bilgilerinizi gizleyin.",
+  "live.intro": "Tarayıcınız ne paylaşmak istediğinizi sorduğunda yalnızca bu Playground sekmesini seçin. Pencere, uygulama veya ekranın tamamı paylaşılamaz. Bağlantıya sahip herkes canlı yayın denetimleri ve kameranız açıkken kamera görüntüsü de dahil olmak üzere paylaştığınız her şeyi görebilir. Paylaşmaya başlamadan önce özel bilgilerinizi gizleyin.",
   "live.mic": "Mikrofon",
   "live.camera": "Kamera",
   "live.stop": "Sunumu bitir",
@@ -19,6 +19,7 @@ export default Object.freeze({
   "live.connection": "Bağlantı kurulamadı. Yeniden deneyin veya ağ bağlantınızı kontrol edin.",
   "live.unsupported": "Bu tarayıcı canlı sunumları desteklemiyor.",
   "live.capture": "Ekran paylaşımı iptal edildi veya engellendi.",
+  "live.tabRequired": "Bu Playground sekmesini seçin. Tarayıcınız sekmeyi doğrulayamıyorsa sunum yapmak için desteklenen bir tarayıcı kullanın. Buradan izlemeye devam edebilirsiniz.",
   "live.micError": "Mikrofona erişilemiyor.",
   "live.cameraError": "Kameraya erişilemiyor.",
   "live.sound": "Sesi aç",

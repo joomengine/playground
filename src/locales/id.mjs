@@ -1,7 +1,7 @@
 export default Object.freeze({
   "live.present": "Presentasi langsung",
   "live.title": "Presentasi langsung",
-  "live.intro": "Pilih tab Playground atau jendela yang hanya membuka Playground. Siapa pun yang memiliki tautan dapat melihat semua yang Anda bagikan, termasuk kontrol siaran langsung dan video kamera saat kamera aktif. Sembunyikan informasi pribadi sebelum mulai berbagi.",
+  "live.intro": "Saat browser menanyakan apa yang ingin Anda bagikan, pilih hanya tab Playground ini. Berbagi jendela, aplikasi, atau seluruh layar diblokir. Siapa pun yang memiliki tautan dapat melihat semua yang Anda bagikan, termasuk kontrol siaran langsung dan video kamera saat kamera aktif. Sembunyikan informasi pribadi sebelum mulai berbagi.",
   "live.mic": "Mikrofon",
   "live.camera": "Kamera",
   "live.stop": "Akhiri presentasi",
@@ -19,6 +19,7 @@ export default Object.freeze({
   "live.connection": "Koneksi gagal. Coba lagi atau periksa koneksi jaringan Anda.",
   "live.unsupported": "Browser ini tidak mendukung presentasi langsung.",
   "live.capture": "Berbagi layar dibatalkan atau diblokir.",
+  "live.tabRequired": "Pilih tab Playground ini. Jika browser Anda tidak dapat memverifikasi tab ini, gunakan browser yang didukung untuk melakukan presentasi. Anda tetap dapat menonton di sini.",
   "live.micError": "Mikrofon tidak dapat diakses.",
   "live.cameraError": "Kamera tidak dapat diakses.",
   "live.sound": "Aktifkan suara",

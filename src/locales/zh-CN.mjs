@@ -1,7 +1,7 @@
 export default Object.freeze({
   "live.present": "开始直播",
   "live.title": "实时演示",
-  "live.intro": "请选择 Playground 标签页，或仅打开了 Playground 的窗口。任何拥有链接的人都能看到你共享的全部内容，包括直播控件和开启摄像头后的画面。共享前请隐藏隐私信息。",
+  "live.intro": "当浏览器询问要共享什么时，请仅选择当前的 Playground 标签页。无法共享窗口、应用或整个屏幕。任何拥有链接的人都能看到你共享的全部内容，包括直播控件和开启摄像头后的画面。共享前请隐藏隐私信息。",
   "live.mic": "麦克风",
   "live.camera": "摄像头",
   "live.stop": "结束演示",
@@ -19,6 +19,7 @@ export default Object.freeze({
   "live.connection": "连接失败。请重试或检查网络。",
   "live.unsupported": "此浏览器不支持实时演示。",
   "live.capture": "屏幕共享已取消或被阻止。",
+  "live.tabRequired": "请选择当前的 Playground 标签页。如果浏览器无法验证该标签页，请使用支持此功能的浏览器进行演示。你仍可在这里观看。",
   "live.micError": "无法访问麦克风。",
   "live.cameraError": "无法访问摄像头。",
   "live.sound": "开启声音",
