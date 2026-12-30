@@ -1,7 +1,8 @@
 export default Object.freeze({
   "live.present": "Apresentar ao vivo",
   "live.title": "Apresentação ao vivo",
-  "live.intro": "Quando o navegador perguntar o que você quer compartilhar, escolha apenas esta aba do Playground. O compartilhamento de janelas, aplicativos ou da tela inteira é bloqueado. Qualquer pessoa com o link poderá ver tudo o que você compartilhar, inclusive os controles da transmissão ao vivo e a imagem da câmera quando ela estiver ligada. Oculte os dados privados antes de começar a compartilhar.",
+  "live.intro": "Escolha a aba do Playground ou uma janela em que apenas o Playground esteja aberto. Qualquer pessoa com o link poderá ver tudo o que você compartilhar, inclusive os controles da transmissão ao vivo e a imagem da câmera quando ela estiver ligada. Oculte os dados privados antes de começar a compartilhar.",
+  "live.firefoxIntro": "Escolha apenas a aba do Playground que você quer compartilhar. Não selecione uma janela, um aplicativo ou a tela inteira. Se o Firefox não mostrar as abas separadamente, cancele o compartilhamento. Qualquer pessoa com o link poderá ver tudo o que você compartilhar, inclusive os controles da transmissão ao vivo e a imagem da câmera quando ela estiver ligada. Oculte os dados privados antes de começar a compartilhar.",
   "live.mic": "Microfone",
   "live.camera": "Câmera",
   "live.stop": "Encerrar apresentação",
@@ -19,7 +20,7 @@ export default Object.freeze({
   "live.connection": "Falha na conexão. Tente novamente ou verifique sua conexão de rede.",
   "live.unsupported": "Este navegador não oferece suporte a apresentações ao vivo.",
   "live.capture": "O compartilhamento de tela foi cancelado ou bloqueado.",
-  "live.tabRequired": "Escolha esta aba do Playground. Se o navegador não conseguir verificá-la, use um navegador compatível para apresentar. Você ainda pode assistir às apresentações aqui.",
+  "live.firefoxTab": "Escolha uma única aba do navegador para a apresentação. Se o Firefox não mostrar as abas separadamente, cancele o compartilhamento.",
   "live.micError": "O acesso ao microfone está indisponível.",
   "live.cameraError": "O acesso à câmera está indisponível.",
   "live.sound": "Ativar som",
