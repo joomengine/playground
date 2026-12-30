@@ -1,7 +1,8 @@
 export default Object.freeze({
   "live.present": "Bied regstreeks aan",
   "live.title": "Regstreekse aanbieding",
-  "live.intro": "Kies net hierdie Playground-oortjie wanneer jou blaaier vra wat jy wil deel. Vensters, toepassings en hele skerms word geblokkeer. Enigiemand met die skakel kan alles sien wat jy deel, insluitend die regstreekse kontroles en jou kamerabeeld wanneer die kamera aan is. Versteek private besonderhede voordat jy begin deel.",
+  "live.intro": "Kies die Playground-oortjie of ’n venster waarin net Playground oop is. Enigiemand met die skakel kan alles sien wat jy deel, insluitend die regstreekse kontroles en jou kamerabeeld wanneer die kamera aan is. Versteek private besonderhede voordat jy begin deel.",
+  "live.firefoxIntro": "Kies net die Playground-oortjie wat jy wil deel. Moenie ’n venster, toepassing of die hele skerm kies nie. Kanselleer as Firefox nie individuele oortjies wys nie. Enigiemand met die skakel kan alles sien wat jy deel, insluitend die regstreekse kontroles en jou kamerabeeld wanneer die kamera aan is. Versteek private besonderhede voordat jy begin deel.",
   "live.mic": "Mikrofoon",
   "live.camera": "Kamera",
   "live.stop": "Beëindig aanbieding",
@@ -19,7 +20,7 @@ export default Object.freeze({
   "live.connection": "Kon nie verbind nie. Probeer weer of gaan jou netwerk na.",
   "live.unsupported": "Hierdie blaaier ondersteun nie regstreekse aanbiedings nie.",
   "live.capture": "Skermdeling is gekanselleer of geblokkeer.",
-  "live.tabRequired": "Kies hierdie Playground-oortjie. As jou blaaier dit nie kan verifieer nie, gebruik ’n ondersteunde blaaier om die aanbieding te doen. Jy kan steeds hier kyk.",
+  "live.firefoxTab": "Kies een blaaieroortjie vir jou aanbieding. Kanselleer as Firefox nie individuele oortjies wys nie.",
   "live.micError": "Toegang tot die mikrofoon is nie beskikbaar nie.",
   "live.cameraError": "Toegang tot die kamera is nie beskikbaar nie.",
   "live.sound": "Skakel klank aan",

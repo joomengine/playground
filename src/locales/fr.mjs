@@ -1,7 +1,8 @@
 export default Object.freeze({
   "live.present": "Présenter en direct",
   "live.title": "Présentation en direct",
-  "live.intro": "Lorsque votre navigateur vous demande quoi partager, sélectionnez uniquement cet onglet Playground. Le partage d’une fenêtre, d’une application ou de l’écran entier est bloqué. Toute personne disposant du lien pourra voir tout ce que vous partagez, y compris les commandes du direct et l’image de votre caméra lorsqu’elle est activée. Masquez les informations privées avant le partage.",
+  "live.intro": "Choisissez l’onglet Playground ou une fenêtre où seul Playground est ouvert. Toute personne disposant du lien pourra voir tout ce que vous partagez, y compris les commandes du direct et l’image de votre caméra lorsqu’elle est activée. Masquez les informations privées avant le partage.",
+  "live.firefoxIntro": "Choisissez uniquement l’onglet Playground que vous souhaitez partager. Ne sélectionnez ni fenêtre, ni application, ni écran entier. Si Firefox ne propose pas les onglets séparément, annulez le partage. Toute personne disposant du lien pourra voir tout ce que vous partagez, y compris les commandes du direct et l’image de votre caméra lorsqu’elle est activée. Masquez les informations privées avant le partage.",
   "live.mic": "Microphone",
   "live.camera": "Caméra",
   "live.stop": "Terminer la présentation",
@@ -19,7 +20,7 @@ export default Object.freeze({
   "live.connection": "Échec de la connexion. Réessayez ou vérifiez votre connexion réseau.",
   "live.unsupported": "Ce navigateur ne prend pas en charge les présentations en direct.",
   "live.capture": "Le partage d’écran a été annulé ou bloqué.",
-  "live.tabRequired": "Sélectionnez cet onglet Playground. Si votre navigateur ne peut pas le vérifier, utilisez un navigateur compatible pour présenter. Vous pouvez toujours suivre les présentations ici.",
+  "live.firefoxTab": "Choisissez un seul onglet du navigateur pour la présentation. Si Firefox ne propose pas les onglets séparément, annulez le partage.",
   "live.micError": "L’accès au microphone est indisponible.",
   "live.cameraError": "L’accès à la caméra est indisponible.",
   "live.sound": "Activer le son",

@@ -1,7 +1,8 @@
 export default Object.freeze({
   "live.present": "Presentar en directo",
   "live.title": "Presentación en directo",
-  "live.intro": "Cuando el navegador te pregunte qué quieres compartir, elige solo esta pestaña de Playground. No se permite compartir una ventana, una aplicación ni la pantalla completa. Cualquier persona con el enlace podrá ver todo lo que compartas, incluidos los controles del directo y la imagen de tu cámara cuando esté activada. Oculta los datos privados antes de empezar a compartir.",
+  "live.intro": "Elige la pestaña de Playground o una ventana donde solo esté abierto Playground. Cualquier persona con el enlace podrá ver todo lo que compartas, incluidos los controles del directo y la imagen de tu cámara cuando esté activada. Oculta los datos privados antes de empezar a compartir.",
+  "live.firefoxIntro": "Elige solo la pestaña de Playground que quieras compartir. No selecciones una ventana, una aplicación ni la pantalla completa. Si Firefox no muestra las pestañas por separado, cancela la operación. Cualquier persona con el enlace podrá ver todo lo que compartas, incluidos los controles del directo y la imagen de tu cámara cuando esté activada. Oculta los datos privados antes de empezar a compartir.",
   "live.mic": "Micrófono",
   "live.camera": "Cámara",
   "live.stop": "Finalizar presentación",
@@ -19,7 +20,7 @@ export default Object.freeze({
   "live.connection": "No se pudo establecer la conexión. Vuelve a intentarlo o comprueba tu conexión de red.",
   "live.unsupported": "Este navegador no admite presentaciones en directo.",
   "live.capture": "Se ha cancelado o bloqueado el uso compartido de la pantalla.",
-  "live.tabRequired": "Elige esta pestaña de Playground. Si tu navegador no puede verificarla, usa un navegador compatible para presentar. Puedes seguir viendo presentaciones aquí.",
+  "live.firefoxTab": "Elige una sola pestaña del navegador para la presentación. Si Firefox no muestra las pestañas por separado, cancela la operación.",
   "live.micError": "No se puede acceder al micrófono.",
   "live.cameraError": "No se puede acceder a la cámara.",
   "live.sound": "Activar sonido",

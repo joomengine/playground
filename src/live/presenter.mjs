@@ -1,13 +1,18 @@
 import { loadLiveConfiguration } from '../live-config.mjs';
 import { t } from '../i18n.mjs';
 import { mountCameraControls } from './camera-controls.mjs';
-import { startPresentation } from './session.mjs';
+import { isFirefox, startPresentation } from './session.mjs';
 import { messageKey, viewerLink } from './invitation.mjs';
 
 export async function mountPresenter({ baseURL, openDialog }) {
   const config = await loadLiveConfiguration(baseURL);
   if (!config.enabled || !config.endpoint) return;
   const el = name => document.getElementById('live-' + name);
+  if (isFirefox()) {
+    const intro = el('intro');
+    intro.dataset.i18n = 'live.firefoxIntro';
+    intro.textContent = t(intro.dataset.i18n);
+  }
   const dialog = el('dialog');
   const preview = el('preview');
   const open = () => openDialog('live-dialog');

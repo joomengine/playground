@@ -1,7 +1,8 @@
 export default Object.freeze({
   "live.present": "Live presenteren",
   "live.title": "Livepresentatie",
-  "live.intro": "Kies alleen dit Playground-tabblad wanneer je browser vraagt wat je wilt delen. Het delen van een venster, een app of je hele scherm is geblokkeerd. Iedereen met de link kan alles zien wat je deelt, inclusief de livebediening en het camerabeeld als de camera aanstaat. Verberg privégegevens voordat je begint met delen.",
+  "live.intro": "Kies het tabblad van Playground of een venster waarin alleen Playground openstaat. Iedereen met de link kan alles zien wat je deelt, inclusief de livebediening en het camerabeeld als de camera aanstaat. Verberg privégegevens voordat je begint met delen.",
+  "live.firefoxIntro": "Kies alleen het Playground-tabblad dat je wilt delen. Kies geen venster, app of volledig scherm. Annuleer het delen als Firefox geen afzonderlijke tabbladen toont. Iedereen met de link kan alles zien wat je deelt, inclusief de livebediening en het camerabeeld als de camera aanstaat. Verberg privégegevens voordat je begint met delen.",
   "live.mic": "Microfoon",
   "live.camera": "Camera",
   "live.stop": "Presentatie beëindigen",
@@ -19,7 +20,7 @@ export default Object.freeze({
   "live.connection": "Verbinding mislukt. Probeer het opnieuw of controleer je netwerkverbinding.",
   "live.unsupported": "Deze browser ondersteunt geen livepresentaties.",
   "live.capture": "Het delen van het scherm is geannuleerd of geblokkeerd.",
-  "live.tabRequired": "Kies dit Playground-tabblad. Als je browser het tabblad niet kan verifiëren, gebruik dan een ondersteunde browser om te presenteren. Je kunt hier wel blijven kijken.",
+  "live.firefoxTab": "Kies één browsertabblad voor je presentatie. Annuleer het delen als Firefox geen afzonderlijke tabbladen toont.",
   "live.micError": "De microfoon is niet toegankelijk.",
   "live.cameraError": "De camera is niet toegankelijk.",
   "live.sound": "Geluid aanzetten",

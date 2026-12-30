@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { chromium, firefox } from 'playwright';
 import { createLiveWorker } from '../services/live-worker/local.mjs';
+import english from '../src/locales/en.mjs';
 import { createStaticServer } from './server.mjs';
 
 // Local STUN Binding response so CI can use real WebRTC on isolated loopback.
@@ -117,19 +118,14 @@ async function installDevices(host) {
       }, 70);
       return stream;
     }
-    // Simulate a browser that can identify the selected tab, including in the
-    // Firefox WebRTC tests. Native support is checked separately below.
-    let capture;
-    Object.defineProperty(navigator.mediaDevices, 'setCaptureHandleConfig', { value: config => { capture = config; } });
     Object.defineProperty(navigator.mediaDevices, 'getDisplayMedia', { value: async options => {
       if (options.audio !== false) throw new Error('Unexpected display audio');
       const stream = videoStream(640, 360);
       window.displayTrack = stream.getVideoTracks()[0];
-      const settings = window.displayTrack.getSettings();
-      window.displayTrack.getSettings = () => ({ ...settings, displaySurface: window.surface || 'browser' });
-      window.displayTrack.getCaptureHandle = () => ({
-        origin: location.origin, handle: window.otherTab ? 'different' : capture.handle,
-      });
+      if (window.selectedSurface) {
+        const displaySurface = window.selectedSurface;
+        window.displayTrack.getSettings = () => ({ displaySurface });
+      }
       return stream;
     } });
     window.requests = 0;
@@ -178,7 +174,7 @@ async function expectPreview(host, shape = 'round', size = 'medium', opacity = 8
   assert.ok(await host.isHidden('#live-preview'));
 }
 
-// Feed actual presenter pixels to the simulated tab picker. The camera must
+// Feed actual presenter pixels to the simulated window picker. The camera must
 // reach viewers in that image alone, including after a move or a late join.
 async function capturePresenter(host) {
   const image = await host.screenshot();
@@ -229,22 +225,45 @@ async function dragToUpperLeft(page, selector) {
 }
 
 for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split(',')) {
-  // The full Playwright Chromium build has a native current-tab picker. The
-  // standalone headless shell used by some local runs has no display capture.
+  // Only the full Chromium build can auto-confirm a real tab in an isolated profile.
   if (name === 'chromium' && existsSync(chromium.executablePath())) {
-    test('chromium: browser-issued capture handle identifies this tab and signals loss', { timeout: 60_000 }, async t => {
+    test('chromium: native current-tab confirmation still starts a presentation', { timeout: 60_000 }, async t => {
       const { open, url, errors } = await fixture(t, name, { nativeTab: true });
       const host = await open();
       await host.goto(url);
       await host.click('#live-button');
       await host.click('#live-start');
       await host.waitForSelector('#live-copy');
-      const preview = host.locator('#live-preview');
-      const track = await preview.evaluateHandle(video => video.srcObject.getVideoTracks()[0]);
+      const track = await host.locator('#live-preview').evaluateHandle(video => video.srcObject.getVideoTracks()[0]);
       assert.equal(await track.evaluate(track => track.getSettings().displaySurface), 'browser');
-      await host.evaluate(() => navigator.mediaDevices.setCaptureHandleConfig({}));
-      await host.getByText('You can still watch here.', { exact: false }).waitFor();
+      await host.click('#live-stop');
       assert.equal(await track.evaluate(track => track.readyState), 'ended');
+      assert.deepEqual(errors, []);
+    });
+  }
+
+  if (name === 'firefox') {
+    test('firefox: retry a reported window with one tab and no Capture Handle', { timeout: 60_000 }, async t => {
+      const { open, url, errors } = await fixture(t, name);
+      const host = await open();
+      let sockets = 0;
+      host.on('websocket', () => sockets++);
+      await installDevices(host);
+      await host.goto(url);
+      await host.click('#live-button');
+      await host.evaluate(() => { window.selectedSurface = 'window'; });
+      await host.click('#live-start');
+      await host.getByText(english['live.firefoxTab'], { exact: true }).waitFor();
+      assert.equal(await host.evaluate(() => window.displayTrack.readyState), 'ended');
+      assert.equal(sockets, 0);
+      assert.ok(await host.isHidden('#live-copy'));
+      await host.evaluate(() => { window.selectedSurface = 'browser'; });
+      await host.click('#live-start');
+      await host.waitForSelector('#live-copy');
+      assert.equal(sockets, 1);
+      assert.ok(await host.isHidden('#live-feedback'));
+      await host.click('#live-stop');
+      assert.equal(await host.evaluate(() => window.displayTrack.readyState), 'ended');
       assert.deepEqual(errors, []);
     });
   }
@@ -271,60 +290,15 @@ for (const name of (process.env.PLAYGROUND_BROWSERS || 'chromium,firefox').split
     assert.ok(await page.isHidden('#live-button'));
     config.enabled = true;
     await page.addInitScript(() => {
-      Object.defineProperty(navigator.mediaDevices, 'setCaptureHandleConfig', { value: () => {} });
       Object.defineProperty(navigator.mediaDevices, 'getDisplayMedia', { value: async () => { throw new Error('Denied'); } });
     });
     await page.reload();
     await page.click('#live-button');
+    assert.equal(await page.textContent('#live-intro'), english[name === 'firefox' ? 'live.firefoxIntro' : 'live.intro']);
     await page.click('#live-start');
     await page.getByText('Screen sharing was cancelled or blocked.').waitFor();
     assert.ok(await page.isHidden('#live-controls'));
     assert.ok(await page.isHidden('#live-collapse'));
-    assert.deepEqual(errors, []);
-  });
-
-  test(`${name}: reject unverified sources before signaling, retry and end on a tab change`, { timeout: 60_000 }, async t => {
-    const { open, url, errors } = await fixture(t, name);
-    const host = await open();
-    let sockets = 0;
-    host.on('websocket', () => sockets++);
-    await host.goto(url);
-    const cannotVerify = await host.evaluate(() => typeof navigator.mediaDevices.setCaptureHandleConfig !== 'function');
-    if (cannotVerify) {
-      await host.click('#live-button');
-      await host.click('#live-start');
-      await host.getByText('You can still watch here.', { exact: false }).waitFor();
-      assert.equal(sockets, 0);
-    }
-    await installDevices(host);
-    await host.reload();
-    await host.click('#live-button');
-    for (const source of ['window', 'monitor', 'otherTab']) {
-      await host.evaluate(value => {
-        window.otherTab = value === 'otherTab';
-        window.surface = window.otherTab ? 'browser' : value;
-        window.displayTrack = null;
-      }, source);
-      await host.click('#live-start');
-      await host.waitForFunction(() => window.displayTrack?.readyState === 'ended');
-      await host.getByText('You can still watch here.', { exact: false }).waitFor();
-      assert.ok(await host.isHidden('#live-copy'));
-      assert.equal(sockets, 0);
-    }
-    await host.evaluate(() => { window.otherTab = false; });
-    await host.click('#live-start');
-    await host.waitForSelector('#live-copy');
-    assert.equal(sockets, 1);
-    // Simulate a missed change notification. A new viewer must never receive
-    // the changed source, even while the original capture track is still live.
-    await host.click('#live-copy');
-    const link = await host.evaluate(() => { window.otherTab = true; return window.invite; });
-    const viewer = await open();
-    await viewer.goto(link);
-    await host.getByText('You can still watch here.', { exact: false }).waitFor();
-    assert.equal(await host.evaluate(() => window.displayTrack.readyState), 'ended');
-    assert.equal(await host.evaluate(() => window.connections.length), 0);
-    assert.ok(await host.isHidden('#live-copy'));
     assert.deepEqual(errors, []);
   });
 
